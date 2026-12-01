@@ -24,6 +24,8 @@ var ROUTES = {
   requestDeletion: api_requestDeletion,
   adminLogin: api_adminLogin,
   adminChangePassword: api_adminChangePassword,
+  adminResetRequest: api_adminResetRequest,
+  adminResetPassword: api_adminResetPassword,
   adminDashboard: api_adminDashboard,
   adminListOrders: api_adminListOrders,
   adminGetOrder: api_adminGetOrder,

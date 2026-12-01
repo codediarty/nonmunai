@@ -29,12 +29,17 @@ function mailLayout_(title, body, opts) {
 // replyTo: 이 메일에 답장하면 갈 주소(운영자 알림은 고객 이메일). 없으면 설정의 replyTo.
 // 대기열에 쌓을 때는 본문 앞에 <!--nm-reply:주소-->를 붙여 두었다가 보낼 때 떼어 쓴다(시트 열은 그대로)
 var REPLY_MARK = /^<!--nm-reply:([^>]*?)-->/;
-function sendMail_(to, subject, html, isOperator, replyTo) {
+// opts.attachments: 메일에 붙일 파일(Blob 목록). opts.plainHtml: 첨부 없이 보낼 때 쓸 본문(대기열·첨부 실패)
+// 돌려주는 값: true 보냄, 'plain' 첨부를 붙이지 못하고 본문만 보냄, false 대기열에 쌓임(첨부 없이 나중에 보냄)
+function sendMail_(to, subject, html, isOperator, replyTo, opts) {
   if (!to) return false;
   var recipients = String(to).split(/[,;\s]+/).filter(isEmail_);
   if (!recipients.length) return false;
+  opts = opts || {};
+  var files = opts.attachments && opts.attachments.length ? opts.attachments : null;
+  var plain = files && opts.plainHtml ? opts.plainHtml : html;
   var own = replyTo && isEmail_(String(replyTo)) ? String(replyTo) : '';
-  var queued = (own ? '<!--nm-reply:' + own + '-->' : '') + html;
+  var queued = (own ? '<!--nm-reply:' + own + '-->' : '') + plain;
   var quota = safeQuota_();
   var reserve = isOperator ? 1 : 3;
   if (quota !== null && quota < recipients.length + reserve) {
@@ -42,9 +47,24 @@ function sendMail_(to, subject, html, isOperator, replyTo) {
     log_('mail_queued', subject + ' → ' + recipients.join(','));
     return false;
   }
+  var msg = { to: recipients.join(','), subject: subject, htmlBody: html, body: htmlToText_(html), name: setting_('siteName') || '논문AI', replyTo: own || setting_('replyTo') || undefined };
+  if (files) {
+    // 결과물 첨부(2026-12-01): 용량·Drive 오류로 못 붙이면 내려받기 버튼만 있는 본문으로 다시 보낸다
+    try {
+      msg.attachments = files;
+      MailApp.sendEmail(msg);
+      return true;
+    } catch (e) {
+      log_('mail_attach', subject + ' ' + e.message);
+      delete msg.attachments;
+      msg.htmlBody = plain;
+      msg.body = htmlToText_(plain);
+      html = plain;
+    }
+  }
   try {
-    MailApp.sendEmail({ to: recipients.join(','), subject: subject, htmlBody: html, body: htmlToText_(html), name: setting_('siteName') || '논문AI', replyTo: own || setting_('replyTo') || undefined });
-    return true;
+    MailApp.sendEmail(msg);
+    return files ? 'plain' : true;
   } catch (e) {
     sheet_('mailq').appendRow([now_(), recipients.join(','), subject, queued, 'retry', 1, '']);
     log_('mail_error', subject + ' ' + e.message);
@@ -95,6 +115,7 @@ function mailCustomer_(o, kind, extra) {
   var link = orderLink_(o);
   var name = escHtml_(o.name || '고객');
   var subject = '', title = '', body = '', card = null, button = { label: '주문 확인하기', url: link };
+  var attached = ''; // 첨부해서 보낼 때의 본문('delivered'만)
   var q = orderData_(o).quote || {};
   switch (kind) {
     case 'received':
@@ -152,11 +173,19 @@ function mailCustomer_(o, kind, extra) {
       card = orderCard_(o, o.eta ? [['예상 전달일', korDate_(o.eta)]] : []);
       break;
     case 'delivered':
+      // extra.attach: 붙일 결과물({ blobs, names }), extra.again: 'revision' 수정본 / 'more' 추가 파일, extra.message: 담당자가 함께 적은 말(2026-12-01)
       var days = settingNum_('retentionDays', 90);
-      subject = '[논문AI] 결과물이 전달되었습니다 (' + o.orderNo + ')';
-      title = '결과물이 전달되었습니다';
-      body = '<p>' + name + '님, 요청하신 결과물을 주문 페이지에 올려 두었습니다. 내용을 확인하시고 수정이 필요하면 주문 페이지에서 바로 요청해 주세요.</p><p style="color:#6B7487;font-size:13px">보안을 위해 파일은 전달일부터 ' + days + '일 동안 보관된 뒤 자동 삭제됩니다.</p>';
-      card = orderCard_(o, [['전달일', korDate_(o.deliveredAt || now_())]]);
+      var att = extra.attach || null;
+      var what = extra.again === 'more' ? '추가 결과물' : extra.again ? '수정한 결과물' : '결과물';
+      subject = '[논문AI] ' + what + '이 전달되었습니다 (' + o.orderNo + ')';
+      title = what + '이 전달되었습니다';
+      var note = extra.message ? '<div style="margin:14px 0;padding:14px 16px;background:#F8F9FC;border-radius:10px;border:1px solid #E3E7F0">' + escHtml_(extra.message).replace(/\n/g, '<br>') + '</div>' : '';
+      var tail = '<p>내용을 확인하시고 수정이 필요하면 주문 페이지에서 바로 요청해 주세요.</p><p style="color:#6B7487;font-size:13px">보안을 위해 파일은 전달일부터 ' + days + '일 동안 보관된 뒤 자동 삭제됩니다.</p>';
+      body = '<p>' + name + '님, 요청하신 ' + what + '을 주문 페이지에 올려 두었습니다. 아래 버튼을 눌러 내려받아 주세요.</p>' + note + tail;
+      if (att && att.blobs && att.blobs.length) {
+        attached = '<p>' + name + '님, 요청하신 ' + what + '을 이 메일에 첨부해 보내 드립니다. 주문 페이지에서도 언제든 다시 내려받으실 수 있습니다.</p>' + note + tail;
+      }
+      card = orderCard_(o, [['전달일', korDate_(now_())]].concat(att && att.names && att.names.length ? [['파일', att.names.map(escHtml_).join('<br>')]] : []));
       button = { label: '결과물 내려받기', url: link };
       break;
     case 'extra':
@@ -199,7 +228,9 @@ function mailCustomer_(o, kind, extra) {
     default:
       return;
   }
-  sendMail_(o.email, subject, mailLayout_(title, body, { card: card, button: button, footnote: '이 메일에 답장하시면 담당자에게 전달됩니다.' }), false);
+  var look = { card: card, button: button, footnote: '이 메일에 답장하시면 담당자에게 전달됩니다.' };
+  if (attached) return sendMail_(o.email, subject, mailLayout_(title, attached, look), false, '', { attachments: extra.attach.blobs, plainHtml: mailLayout_(title, body, look) });
+  return sendMail_(o.email, subject, mailLayout_(title, body, look), false);
 }
 
 function mailAccessLinks_(email, orders) {

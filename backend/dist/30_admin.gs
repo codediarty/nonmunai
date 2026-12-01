@@ -34,10 +34,64 @@ function api_adminChangePassword(req) {
   return { changed: true, adminToken: makeAdminToken_() };
 }
 
+/* 로그인 화면에서 비밀번호 새로 정하기(2026-12-01 운영자 요청): 운영자 메일로 받은 6자리 확인 코드를 넣고 8자 이상으로 정한다.
+   코드는 15분 동안 한 개만 살아 있고 5번 틀리면 무효. 코드 요청은 한 시간에 3번까지. 바꾸면 다른 기기의 로그인은 풀리고 운영자에게 알림 메일이 간다 */
+var PW_RESET_KEY = 'pwreset';
+function api_adminResetRequest(req) {
+  var to = operatorEmails_();
+  if (!to.length) throw appError_('not_setup', '운영자 메일 주소가 설정되지 않았습니다.');
+  rateLimit_('pwreset_req', 3, 3600);
+  var code = randomString_(6, '0123456789');
+  var salt = randomString_(10);
+  CacheService.getScriptCache().put(PW_RESET_KEY, JSON.stringify({ s: salt, h: sha256Hex_('reset|' + salt + '|' + code), n: 0, e: now_().getTime() + 15 * 60000 }), 900);
+  var html = mailLayout_('관리자 비밀번호 확인 코드', '<p>관리자 로그인 화면에서 비밀번호를 새로 정하려고 확인 코드를 요청했습니다. 아래 코드를 15분 안에 입력해 주세요.</p><p style="color:#6B7487;font-size:13px">직접 요청하지 않았다면 이 메일은 무시하셔도 됩니다. 코드를 입력하지 않으면 비밀번호는 바뀌지 않습니다.</p>', {
+    card: [['확인 코드', '<span style="font-family:monospace;font-size:24px;letter-spacing:6px">' + code + '</span>']],
+  });
+  // 메일 한도를 다 썼거나 보내지 못하면 코드를 지우고 이유를 알린다(대기열에 넣지 않음: 15분 안에 써야 하는 코드)
+  var quota = safeQuota_();
+  try {
+    if (quota !== null && quota < to.length) throw new Error('quota');
+    MailApp.sendEmail({ to: to.join(','), subject: '[논문AI] 관리자 비밀번호 확인 코드 ' + code, htmlBody: html, body: htmlToText_(html), name: setting_('siteName') || '논문AI' });
+  } catch (e) {
+    CacheService.getScriptCache().remove(PW_RESET_KEY);
+    log_('admin_password', 'reset code mail failed ' + e.message);
+    throw appError_('mail_failed', '확인 코드 메일을 보내지 못했습니다. 오늘 메일 보내기 한도를 다 썼을 수 있어요. 내일 다시 받거나 Apps Script에서 resetAdminPassword를 실행해 주세요.');
+  }
+  log_('admin_password', 'reset code mailed');
+  return { sent: true, to: to.map(maskEmail_), minutes: 15 };
+}
+
+function api_adminResetPassword(req) {
+  rateLimit_('pwreset_try', 10, 900);
+  var next = String(req.next || '');
+  if (next.length < 8) throw appError_('invalid', '새 비밀번호는 8자 이상으로 정해 주세요.');
+  if (next.length > 100) throw appError_('invalid', '새 비밀번호가 너무 깁니다.');
+  var cache = CacheService.getScriptCache();
+  var st = null;
+  try { st = JSON.parse(cache.get(PW_RESET_KEY) || 'null'); } catch (e) { st = null; }
+  if (!st || !st.e || st.e < now_().getTime()) { cache.remove(PW_RESET_KEY); throw appError_('code_expired', '확인 코드가 없거나 시간이 지났습니다. 코드를 다시 받아 주세요.'); }
+  var code = String(req.code || '').replace(/\D/g, '');
+  if (!safeEq_(st.h, sha256Hex_('reset|' + st.s + '|' + code))) {
+    st.n = Number(st.n || 0) + 1;
+    if (st.n >= 5) { cache.remove(PW_RESET_KEY); log_('admin_password', 'reset code locked'); throw appError_('code_expired', '확인 코드를 5번 틀려 더는 쓸 수 없습니다. 코드를 다시 받아 주세요.'); }
+    cache.put(PW_RESET_KEY, JSON.stringify(st), Math.max(1, Math.ceil((st.e - now_().getTime()) / 1000)));
+    throw appError_('code_wrong', '확인 코드가 맞지 않습니다. (' + (5 - st.n) + '번 더 입력할 수 있어요)');
+  }
+  cache.remove(PW_RESET_KEY);
+  var salt = randomString_(12);
+  props_().setProperty('ADMIN_HASH', salt + '$' + hashPassword_(next, salt));
+  props_().setProperty('ADMIN_VERSION', String(Number(prop_('ADMIN_VERSION') || 1) + 1));
+  rateReset_('adminlogin');
+  log_('admin_password', 'reset by code');
+  var html = mailLayout_('관리자 비밀번호가 바뀌었습니다', '<p>확인 코드로 관리자 비밀번호를 새로 정했습니다. 다른 기기에서 열어 둔 관리자 화면은 다시 로그인해야 합니다.</p><p style="color:#6B7487;font-size:13px">직접 바꾸지 않았다면 바로 로그인 화면에서 확인 코드를 다시 받아 비밀번호를 바꿔 주세요.</p>', { card: [['바꾼 시각', escHtml_(Utilities.formatDate(now_(), TZ, 'yyyy-MM-dd HH:mm'))]] });
+  sendMail_(operatorEmails_().join(','), '[논문AI] 관리자 비밀번호가 바뀌었습니다', html, true);
+  return { changed: true, adminToken: makeAdminToken_(), expiresIn: 12 * 3600 };
+}
+
 // pays: 이 주문의 결제 기록(있으면 시트를 다시 읽지 않음). 받은 금액은 주문 시트가 아니라 결제 장부로 계산한다
 function adminRow_(o, pays) {
   var data = orderData_(o);
-  var t = payTotals_(pays || paymentsFor_(o.orderNo));
+  var t = payTotals_(Array.isArray(pays) ? pays : paymentsFor_(o.orderNo));
   return {
     orderNo: o.orderNo, status: o.status, statusLabel: STATUS[o.status] || o.status, service: o.service, serviceLabel: SERVICE_LABEL[o.service],
     productName: o.productName, summary: o.summary, amount: o.amount, paidAmount: t.paid, payStatus: o.payStatus, due: t.due, claimed: t.claimed,
@@ -206,7 +260,10 @@ function api_adminListOrders(req) {
   });
   list.reverse();
   var offset = Math.max(0, Number(req.offset || 0)), limit = Math.min(200, Math.max(1, Number(req.limit || 50)));
-  return { total: list.length, orders: list.slice(offset, offset + limit).map(adminRow_) };
+  // 결제 기록은 한 번만 읽어 주문별로 나눈다. map(adminRow_)로 넘기면 순번이 pays 자리에 들어가 두 번째 주문부터 오류가 났다(2026-12-01 고침)
+  var byOrder = {};
+  allPayments_().forEach(function (p) { (byOrder[p.orderNo] = byOrder[p.orderNo] || []).push(p); });
+  return { total: list.length, orders: list.slice(offset, offset + limit).map(function (o) { return adminRow_(o, byOrder[o.orderNo] || []); }) };
 }
 
 function adminOrder_(req) {
@@ -223,12 +280,37 @@ function api_adminGetOrder(req) {
 
 var ADMIN_STATUSES = ['quote_requested', 'pending_payment', 'payment_review', 'received', 'checking', 'needs_materials', 'preparing', 'in_progress', 'review', 'delivered', 'revision', 'completed', 'cancelled'];
 
+// 전달 메일에 붙일 결과물(2026-12-01): 지난 전달 뒤에 올린 것(없으면 결과물 전부).
+// 합계가 설정 mailAttachMB(기본 18MB)를 넘거나 Drive에서 못 읽으면 붙이지 않는다(메일의 내려받기 버튼으로 받음)
+function deliveryAttachments_(o, prevCut) {
+  var results = filesFor_(o.orderNo).filter(function (f) { return f.kind === 'result'; });
+  var fresh = results.filter(function (f) { return !prevCut || !f.uploadedAt || Math.floor(f.uploadedAt.getTime() / 1000) * 1000 > prevCut; });
+  var pick = fresh.length ? fresh : results;
+  var out = { blobs: [], names: pick.map(function (f) { return f.name; }), total: 0, skipped: '' };
+  pick.forEach(function (f) { out.total += f.size || 0; });
+  if (!pick.length) return out;
+  if (out.total > settingNum_('mailAttachMB', 18) * 1024 * 1024) { out.skipped = 'size'; return out; }
+  try {
+    out.blobs = pick.map(function (f) { return DriveApp.getFileById(f.id).getBlob().setName(f.name); });
+  } catch (e) {
+    out.blobs = []; out.skipped = 'drive';
+    log_('mail_attach', o.orderNo + ' ' + e.message);
+  }
+  return out;
+}
+
 function api_adminUpdateStatus(req) {
   var o = adminOrder_(req);
   var status = str_(req.status, 30);
   if (ADMIN_STATUSES.indexOf(status) < 0) throw appError_('invalid', '알 수 없는 상태입니다.');
   var msg = str_(req.message, 1500);
   var prev = o.status;
+  // 이번 전달 전에 고객에게 공개된 결과물이 있었고 새로 올린 파일이 있으면: 수정 요청 중이었으면 '수정한 결과물', 아니면 '추가 결과물'로 안내한다
+  var prevCut = status === 'delivered' ? lastDeliveredAt_(o) : 0;
+  var shown = function (f) { return f.uploadedAt && Math.floor(f.uploadedAt.getTime() / 1000) * 1000 <= prevCut; };
+  var results0 = prevCut ? filesFor_(o.orderNo).filter(function (f) { return f.kind === 'result'; }) : [];
+  var again = results0.some(shown) && results0.some(function (f) { return !shown(f); }) ? (prev === 'revision' ? 'revision' : 'more') : '';
+  var mail = null;
   o.status = status;
   if (req.eta) { var d = toDate_(req.eta + 'T18:00:00+09:00'); if (d) o.eta = d; }
   // 결과물을 메일·메신저로 따로 보낸 주문(2026-12-01): 보낸 날을 적어 전달 완료로만 표시하고 고객 메일은 보내지 않을 수 있다
@@ -237,11 +319,17 @@ function api_adminUpdateStatus(req) {
   addHistory_(o.orderNo, status, msg || defaultStatusMessage_(status, o), 'admin', str_(req.internal, 1500));
   if (status === 'delivered') {
     markMessagesDone_(o.orderNo);
-    if (req.notify !== false) mailCustomer_(o, 'delivered');
+    if (req.notify !== false) {
+      // 결과물을 메일에 첨부해 보낸다(2026-12-01 운영자 요청). attach:false면 내려받기 버튼만
+      var att = req.attach === false ? null : deliveryAttachments_(o, prevCut);
+      var sent = mailCustomer_(o, 'delivered', { attach: att, again: again, message: msg });
+      mail = { to: o.email ? maskEmail_(o.email) : '', sent: sent === true || sent === 'plain', queued: sent === false, attached: sent === true && att && att.blobs.length ? att.names : [], skipped: att ? (att.skipped || (sent === 'plain' ? 'mail' : '')) : 'off' };
+      addHistory_(o.orderNo, '', '', 'admin', '전달 메일: ' + (mail.attached.length ? '파일 ' + mail.attached.length + '개 첨부' : mail.queued ? '메일 한도로 대기(첨부 없이 나중에 보냄)' : '내려받기 링크만') + (o.email ? '' : ' · 고객 이메일 없음'));
+    }
   } else if (req.notify !== false && settingBool_('notifyStatusMail') && prev !== status) {
     mailCustomer_(o, 'status', { message: msg || defaultStatusMessage_(status, o) });
   }
-  return { order: orderView_(o, { admin: true }) };
+  return { order: orderView_(o, { admin: true }), mail: mail };
 }
 
 function defaultStatusMessage_(status, o) {

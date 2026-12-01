@@ -372,3 +372,17 @@ if (win) {
 
 /* ------------------------------------------------------------ 가격 카드: 운영 가격표로 다시 계산 */
 initTiers({});
+
+/* ------------------------------------------------------------ 운영자 입구(2026-12-01 운영자 요청) */
+// '참고문헌 100% 실존 검증'(히어로 카드·아래 문구)을 연달아 4번 누르면 관리자 화면으로 간다. 누를 때마다 1.2초 안에 이어 눌러야 한다
+{
+  let taps = 0;
+  let last = 0;
+  const knock = () => {
+    const now = Date.now();
+    taps = now - last < 1200 ? taps + 1 : 1;
+    last = now;
+    if (taps >= 4) { taps = 0; location.href = url('/admin/'); }
+  };
+  $$('.hx-vcard, .hx-proof2 li:first-child').forEach((el) => el.addEventListener('click', knock));
+}

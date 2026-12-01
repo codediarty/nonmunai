@@ -43,10 +43,12 @@ function route(root) {
 
 function login(root) {
   headerNav('');
-  root.innerHTML = `<div class="ad-login"><form class="ad-card" id="lf"><h1>운영자 로그인</h1><p class="muted small">처음 설정할 때 운영자 메일로 받은 비밀번호를 입력하세요.</p>
+  root.innerHTML = `<div class="ad-login"><form class="ad-card" id="lf"><h1>운영자 로그인</h1><p class="muted small">관리자 비밀번호를 입력하세요. 잊었거나 새로 정하려면 아래 '비밀번호 새로 정하기'를 누르세요.</p>
 <div class="field"><label class="label" for="pw">비밀번호</label><input class="input" id="pw" type="password" autocomplete="current-password" required></div>
-<p class="wz-err" id="lerr" role="alert"></p><button class="btn btn-primary btn-block" type="submit" id="lbtn">로그인</button></form></div>`;
+<p class="wz-err" id="lerr" role="alert"></p><button class="btn btn-primary btn-block" type="submit" id="lbtn">로그인</button>
+<button class="ad-link" type="button" id="toReset">비밀번호 새로 정하기</button></form></div>`;
   const f = root.querySelector('#lf');
+  root.querySelector('#toReset').addEventListener('click', () => resetPassword(root));
   root.querySelector('#pw').focus();
   f.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -57,7 +59,62 @@ function login(root) {
       auth.set(r.adminToken, r.expiresIn);
       route(root);
     } catch (ex) {
-      root.querySelector('#lerr').textContent = ex.code === 'rate_limited' ? '로그인을 여러 번 실패했습니다. 15분 뒤에 다시 시도해 주세요.' : ex.message;
+      root.querySelector('#lerr').textContent = ex.code === 'rate_limited' ? '로그인을 여러 번 실패했습니다. 15분 뒤에 다시 시도하거나 비밀번호를 새로 정해 주세요.' : ex.message;
+      busy(btn, false);
+    }
+  });
+}
+
+// 비밀번호 새로 정하기(2026-12-01 운영자 요청): 운영자 메일로 받은 6자리 확인 코드를 넣고 8자 이상으로 정하면 바로 로그인
+function resetPassword(root) {
+  headerNav('');
+  root.innerHTML = `<div class="ad-login"><form class="ad-card" id="rf" novalidate><h1>비밀번호 새로 정하기</h1>
+<p class="muted small">운영자 메일로 6자리 확인 코드를 보내 드려요. 코드를 넣고 새 비밀번호(8자 이상)를 정하면 바로 로그인돼요.</p>
+<button class="btn btn-soft btn-block" type="button" id="rsSend">운영자 메일로 확인 코드 받기</button>
+<p class="rs-sent" id="rsSent" role="status" hidden></p>
+<div class="field"><label class="label" for="rsCode">확인 코드 6자리</label><input class="input" id="rsCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></div>
+<div class="field"><label class="label" for="rsPw">새 비밀번호 <small>8자 이상</small></label><input class="input" id="rsPw" type="password" autocomplete="new-password"></div>
+<div class="field"><label class="label" for="rsPw2">새 비밀번호 한 번 더</label><input class="input" id="rsPw2" type="password" autocomplete="new-password"></div>
+<p class="wz-err" id="rsErr" role="alert"></p><button class="btn btn-primary btn-block" type="submit" id="rsGo">비밀번호 정하고 로그인</button>
+<button class="ad-link" type="button" id="toLogin">로그인으로 돌아가기</button></form></div>`;
+  const $ = (s) => root.querySelector(s);
+  const err = (t) => { $('#rsErr').textContent = t || ''; };
+  $('#toLogin').addEventListener('click', () => login(root));
+  $('#rsCode').addEventListener('input', (e) => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6); });
+  $('#rsSend').addEventListener('click', async () => {
+    const btn = $('#rsSend');
+    err('');
+    busy(btn, true);
+    try {
+      const r = await api('adminResetRequest', {}, { retries: 0 });
+      const box = $('#rsSent');
+      box.hidden = false;
+      box.textContent = `${(r.to || []).join(', ')}(으)로 확인 코드를 보냈어요. ${r.minutes || 15}분 안에 입력해 주세요.`;
+      busy(btn, false);
+      btn.textContent = '코드 다시 받기';
+      $('#rsCode').focus();
+    } catch (ex) {
+      err(ex.code === 'rate_limited' ? '확인 코드는 한 시간에 3번까지 받을 수 있어요. 받은 메일의 코드를 넣거나 잠시 뒤에 다시 받아 주세요.' : ex.message);
+      busy(btn, false);
+    }
+  });
+  $('#rf').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const code = $('#rsCode').value.trim();
+    const pw = $('#rsPw').value;
+    if (!/^\d{6}$/.test(code)) { err('메일로 받은 확인 코드 6자리를 넣어 주세요.'); $('#rsCode').focus(); return; }
+    if (pw.length < 8) { err('새 비밀번호는 8자 이상으로 정해 주세요.'); $('#rsPw').focus(); return; }
+    if (pw !== $('#rsPw2').value) { err('새 비밀번호 두 칸이 서로 달라요.'); $('#rsPw2').focus(); return; }
+    const btn = $('#rsGo');
+    err('');
+    busy(btn, true);
+    try {
+      const r = await api('adminResetPassword', { code, next: pw }, { retries: 0 });
+      auth.set(r.adminToken, r.expiresIn);
+      route(root);
+      toast('비밀번호를 새로 정했어요. 다음부터 이 비밀번호로 로그인하세요.');
+    } catch (ex) {
+      err(ex.code === 'rate_limited' ? '여러 번 시도했어요. 15분 뒤에 다시 해 주세요.' : ex.message);
       busy(btn, false);
     }
   });

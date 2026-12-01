@@ -27,7 +27,8 @@ function buildTodo(d) {
     items.push({
       kind: n < 0 ? 'late' : 'today', orderNo: x.orderNo, title: who(x), row: x,
       meta: `${x.statusLabel} · 예정일 ${Number(x.eta.slice(5, 7))}/${Number(x.eta.slice(8, 10))}${n < 0 ? ` (${-n}일 지남)` : ' (오늘)'}${x.claimed ? ' · 결제 확인 전' : ''}`,
-      acts: [['sent', '따로 보냄', 'btn-soft'], ['eta', '예정일 바꾸기', 'btn-ghost']],
+      // 결과물 올리기(2026-12-01): 주문의 파일 탭이 열리고, 올리면 고객에게 바로 파일 첨부 메일이 간다
+      acts: [['upload', '결과물 올리기', 'btn-primary'], ['sent', '따로 보냄', 'btn-soft'], ['eta', '예정일 바꾸기', 'btn-ghost']],
     });
   }
   for (const x of d.issues) items.push({ kind: 'ledger', orderNo: x.orderNo, title: who(x), meta: x.issue.text, money: x.paidAmount, moneyLabel: '받음', acts: [['open', '장부 고치기', 'btn-soft']] });
@@ -150,6 +151,7 @@ ${moneyHtml(d.money, c.unpaid)}
     const act = b.dataset.td;
     if (act === 'open') { go(`#order=${t.orderNo}`); return; }
     if (act === 'reply') { try { sessionStorage.setItem('nm:adtab', 'log'); } catch { /* 무시 */ } go(`#order=${t.orderNo}`); return; }
+    if (act === 'upload') { try { sessionStorage.setItem('nm:adtab', 'files'); } catch { /* 무시 */ } go(`#order=${t.orderNo}`); return; }
     const run = async (fn, msg) => {
       busy(b, true);
       try { const r = await fn(); if (r) { toast(msg); reload(); } else busy(b, false); } catch (ex) { toast(ex.message, { error: true, ms: 6000 }); busy(b, false); }

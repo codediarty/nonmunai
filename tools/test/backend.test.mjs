@@ -877,3 +877,142 @@ t('오늘의 작업: 결제 확인·오늘 전달·지난 예정일·장부 확�
   assert.ok(x.env.state.mails.slice(m2).some((m) => m.to.includes(CONTACT.email)));
   assert.ok(x.ok('getOrder', { orderNo: a.orderNo, token: a.token }).order.timeline.some((h) => /내려받으실 수 있습니다/.test(h.message)));
 });
+
+// 2026-12-01 운영자 요청: 결과물을 올려 전달하면 고객 메일에 파일을 첨부한다
+t('전달 메일: 결과물을 첨부하고, 수정본은 새 파일만, 용량을 넘거나 끄면 내려받기 버튼만', () => {
+  const x = makeEnv();
+  const MIME_DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+  const r = paperOrder(x);
+  const auth = { orderNo: r.orderNo, token: r.token };
+  x.ok('submitOrder', auth);
+  const token = x.login();
+  x.ok('adminConfirmPayment', { adminToken: token, orderNo: r.orderNo });
+  x.ok('adminUploadResult', { adminToken: token, orderNo: r.orderNo, name: '최종본.docx', mime: MIME_DOCX, data: DOCX });
+  const toCustomer = (from) => x.env.state.mails.slice(from).filter((m) => m.to.includes(CONTACT.email));
+  let n = x.env.state.mails.length;
+  const d1 = x.ok('adminUpdateStatus', { adminToken: token, orderNo: r.orderNo, status: 'delivered', message: '표와 각주까지 확인해 주세요.' });
+  let m = toCustomer(n);
+  assert.equal(m.length, 1);
+  assert.match(m[0].subject, /^\[논문AI\] 결과물이 전달되었습니다/);
+  assert.deepEqual(m[0].attachments.map((a) => a.name), ['최종본.docx']);
+  assert.equal(m[0].attachments[0].data.toString('base64'), DOCX);
+  assert.match(m[0].htmlBody, /이 메일에 첨부해 보내 드립니다/);
+  assert.match(m[0].htmlBody, /표와 각주까지 확인해 주세요/);
+  assert.deepEqual(d1.mail.attached, ['최종본.docx']);
+  assert.equal(d1.mail.to, 'ki***@example.com');
+  assert.equal(x.ok('getOrder', auth).order.files.results.length, 1);
+  // 수정 요청 → 수정본을 올려 다시 전달: 새로 올린 파일만 첨부, 제목은 '수정한 결과물'
+  x.env.clock.advance(60 * 1000);
+  x.ok('addMessage', { ...auth, type: 'revision', text: '표 2를 고쳐 주세요.' });
+  x.env.clock.advance(60 * 1000);
+  x.ok('adminUploadResult', { adminToken: token, orderNo: r.orderNo, name: '최종본_수정.docx', mime: MIME_DOCX, data: DOCX });
+  n = x.env.state.mails.length;
+  x.ok('adminUpdateStatus', { adminToken: token, orderNo: r.orderNo, status: 'delivered' });
+  m = toCustomer(n);
+  assert.match(m[0].subject, /수정한 결과물이 전달되었습니다/);
+  assert.deepEqual(m[0].attachments.map((a) => a.name), ['최종본_수정.docx']);
+  assert.equal(x.ok('getOrder', auth).order.files.results.length, 2);
+  // 첨부 용량을 넘으면 첨부 없이 내려받기 버튼만
+  x.ok('adminSaveSettings', { adminToken: token, settings: { mailAttachMB: '0' } });
+  n = x.env.state.mails.length;
+  const d3 = x.ok('adminUpdateStatus', { adminToken: token, orderNo: r.orderNo, status: 'delivered' });
+  m = toCustomer(n);
+  assert.equal(m[0].attachments.length, 0);
+  assert.match(m[0].subject, /^\[논문AI\] 결과물이 전달되었습니다/, '새 파일 없이 다시 보내면 그냥 결과물');
+  assert.match(m[0].htmlBody, /아래 버튼을 눌러 내려받아 주세요/);
+  assert.doesNotMatch(m[0].htmlBody, /첨부해 보내 드립니다/);
+  assert.equal(d3.mail.skipped, 'size');
+  // attach:false면 첨부하지 않음
+  x.ok('adminSaveSettings', { adminToken: token, settings: { mailAttachMB: '18' } });
+  n = x.env.state.mails.length;
+  const d4 = x.ok('adminUpdateStatus', { adminToken: token, orderNo: r.orderNo, status: 'delivered', attach: false });
+  assert.equal(toCustomer(n)[0].attachments.length, 0);
+  assert.equal(d4.mail.skipped, 'off');
+  // 따로 보냄(notify:false)은 메일 없음
+  n = x.env.state.mails.length;
+  const d5 = x.ok('adminUpdateStatus', { adminToken: token, orderNo: r.orderNo, status: 'delivered', notify: false });
+  assert.equal(toCustomer(n).length, 0);
+  assert.equal(d5.mail, null);
+  assert.ok(x.ok('adminGetOrder', { adminToken: token, orderNo: r.orderNo }).order.historyAll.some((h) => /전달 메일: 파일 1개 첨부/.test(h.internal || '')));
+  // 전달 뒤(수정 요청 없이) 파일을 더 올려 보내면 '추가 결과물', 새 파일만 첨부
+  x.env.clock.advance(60 * 1000);
+  x.ok('adminUploadResult', { adminToken: token, orderNo: r.orderNo, name: '부록.docx', mime: MIME_DOCX, data: DOCX });
+  n = x.env.state.mails.length;
+  x.ok('adminUpdateStatus', { adminToken: token, orderNo: r.orderNo, status: 'delivered' });
+  m = toCustomer(n);
+  assert.match(m[0].subject, /추가 결과물이 전달되었습니다/);
+  assert.deepEqual(m[0].attachments.map((a) => a.name), ['부록.docx']);
+});
+
+// 2026-12-01 운영자 요청: 로그인 화면에서 운영자 메일 확인 코드로 비밀번호(8자 이상)를 직접 정한다
+t('비밀번호 새로 정하기: 운영자 메일 코드, 8자 이상, 5번 틀리면 무효, 15분 만료, 바꾸면 예전 로그인 풀림', () => {
+  const x = makeEnv();
+  const oldToken = x.login();
+  const codeOf = () => x.env.state.mails.filter((m) => /관리자 비밀번호 확인 코드/.test(m.subject)).pop().subject.match(/(\d{6})$/)[1];
+  const other = (c) => (c === '111111' ? '222222' : '111111');
+  x.fail('adminResetPassword', { code: '123456', next: 'abcd1234' }, 'code_expired');
+  const req = x.ok('adminResetRequest', {});
+  assert.equal(req.sent, true);
+  assert.ok(req.to.length && req.to.every((e) => /\*\*\*@/.test(e)), '받는 주소는 가려서 보여 줌');
+  const code = codeOf();
+  const mail = x.env.state.mails.filter((m) => /관리자 비밀번호 확인 코드/.test(m.subject)).pop();
+  assert.ok(mail.htmlBody.includes(code));
+  assert.ok(!mail.to.includes(CONTACT.email), '고객에게 가면 안 됨');
+  x.fail('adminResetPassword', { code, next: '1234567' }, 'invalid');
+  x.fail('adminResetPassword', { code: other(code), next: 'abcd1234' }, 'code_wrong');
+  const done = x.ok('adminResetPassword', { code, next: '12345678' });
+  assert.ok(done.adminToken);
+  x.fail('adminDashboard', { adminToken: oldToken }, 'admin_required');
+  x.ok('adminDashboard', { adminToken: done.adminToken });
+  x.ok('adminLogin', { password: '12345678' });
+  x.fail('adminLogin', { password: x.setup.password }, 'login_failed');
+  x.fail('adminResetPassword', { code, next: 'zzzz9999' }, 'code_expired');
+  assert.ok(x.env.state.mails.some((m) => /관리자 비밀번호가 바뀌었습니다/.test(m.subject)));
+  // 5번 틀리면 그 코드는 무효
+  x.env.clock.advance(16 * 60 * 1000);
+  x.ok('adminResetRequest', {});
+  const code2 = codeOf();
+  for (let i = 0; i < 4; i++) x.fail('adminResetPassword', { code: other(code2), next: 'abcd1234' }, 'code_wrong');
+  x.fail('adminResetPassword', { code: other(code2), next: 'abcd1234' }, 'code_expired');
+  x.fail('adminResetPassword', { code: code2, next: 'abcd1234' }, 'code_expired');
+  // 15분이 지나면 만료, 코드 요청은 한 시간에 3번까지
+  x.env.clock.advance(16 * 60 * 1000);
+  x.ok('adminResetRequest', {});
+  const code3 = codeOf();
+  x.env.clock.advance(16 * 60 * 1000);
+  x.fail('adminResetPassword', { code: code3, next: 'abcd1234' }, 'code_expired');
+  x.fail('adminResetRequest', {}, 'rate_limited');
+  x.ok('adminLogin', { password: '12345678' });
+});
+
+t('비밀번호 확인 코드: 메일 한도를 다 쓰면 코드를 만들지 않고 이유를 알림', () => {
+  const x = makeEnv();
+  const env = x.env;
+  // 남은 한도를 다 씀
+  env.load(`function burnQuota_() { var n = MailApp.getRemainingDailyQuota(); for (var i = 0; i < n; i++) MailApp.sendEmail('burn' + i + '@example.com', 's', 'b'); return MailApp.getRemainingDailyQuota(); }`, 'burn.gs');
+  assert.equal(env.call('burnQuota_'), 0);
+  const j = x.fail('adminResetRequest', {}, 'mail_failed');
+  assert.match(j.message, /메일 보내기 한도/);
+  x.fail('adminResetPassword', { code: '123456', next: 'abcd1234' }, 'code_expired');
+});
+
+// 2026-12-01: 주문 목록(adminListOrders)이 두 번째 주문부터 오류 나던 것(adminRow_에 순번이 결제 기록 자리로 들어감)
+t('관리자 주문 목록: 주문이 여러 개여도 열리고 받은 금액은 결제 장부 기준', () => {
+  const x = makeEnv();
+  const token = x.login();
+  const a = paperOrder(x);
+  x.ok('submitOrder', { orderNo: a.orderNo, token: a.token });
+  const b = paperOrder(x);
+  x.ok('submitOrder', { orderNo: b.orderNo, token: b.token });
+  const c = paperOrder(x);
+  x.ok('submitOrder', { orderNo: c.orderNo, token: c.token });
+  x.ok('adminConfirmPayment', { adminToken: token, orderNo: b.orderNo });
+  for (const status of ['', 'active', 'all', 'pending_payment']) {
+    const l = x.ok('adminListOrders', { adminToken: token, status });
+    assert.ok(l.orders.length >= (status === 'pending_payment' ? 2 : 3), `${status || '기본'}: ${l.orders.length}개`);
+  }
+  const rows = x.ok('adminListOrders', { adminToken: token, status: 'all' }).orders;
+  const rb = rows.find((r) => r.orderNo === b.orderNo);
+  assert.equal(rb.paidAmount, b.clientTotal);
+  assert.equal(rows.find((r) => r.orderNo === a.orderNo).paidAmount, 0);
+});

@@ -12,6 +12,17 @@ import { statExtras } from '../app/stat-extras.js';
 import { unitLink } from '../app/pay-plan.js';
 
 const SLOT = { manuscript: '기존 원고', materials: '참고 자료', toc: '목차', format: '양식', feedback: '피드백', questionnaire: '설문지', proposal: '연구계획서', data: '데이터', prevResult: '기존 분석', codebook: '변수 설명', other: '기타', result: '결과물' };
+// 결과물을 올리면 바로 전달·메일(파일 첨부)하지 않는 단계: 결제 전이거나 끝난 주문(2026-12-01)
+const AUTO_SEND_OFF = ['draft', 'quote_requested', 'pending_payment', 'cancelled'];
+// 전달 메일 결과(서버 mail)를 운영자에게 알리는 문구
+export function mailResultText(m) {
+  if (!m) return '';
+  if (!m.sent && !m.queued) return '고객 이메일이 없어 메일은 보내지 못했습니다.';
+  if (m.queued) return '오늘 메일 보내기 한도가 차서 메일은 대기열에 넣었습니다(첨부 없이 나중에 보냄).';
+  if (m.attached && m.attached.length) return `고객(${m.to})에게 파일 ${m.attached.length}개를 첨부해 메일로 보냈습니다.`;
+  if (m.skipped === 'size') return `고객(${m.to})에게 메일을 보냈습니다. 파일이 커서 첨부 대신 내려받기 버튼으로 보냈습니다.`;
+  return `고객(${m.to})에게 내려받기 메일을 보냈습니다.`;
+}
 const STATUS_FLOW = ['quote_requested', 'pending_payment', 'payment_review', 'received', 'checking', 'needs_materials', 'preparing', 'in_progress', 'review', 'delivered', 'revision', 'completed', 'cancelled'];
 
 export async function renderOrder(root, orderNo, go) {
@@ -59,7 +70,9 @@ function amountAct(o) {
 }
 
 class AdminOrder {
-  constructor(root, o, go) { this.root = root; this.o = o; this.go = go; this.tab = sessionStorage.getItem('nm:adtab') || 'brief'; }
+  constructor(root, o, go) { this.root = root; this.o = o; this.go = go; this.tab = sessionStorage.getItem('nm:adtab') || 'brief'; this.autoSend = true; }
+
+  canAutoSend() { return !AUTO_SEND_OFF.includes(this.o.status); }
 
   async reload(msg) {
     try { this.o = (await aapi('adminGetOrder', { orderNo: this.o.orderNo })).order; } catch (e) { toast(e.message, { error: true }); }
@@ -125,13 +138,13 @@ ${this.statusCard()}
     const issue = ledgerIssueText(o);
     if (issue) items.push(`<div class="nx nx-pay"><b>장부 확인</b><span>${esc(issue)}</span><div><button class="btn btn-soft btn-xs" data-act="toPay">결제 기록 보기</button></div></div>`);
     const left = o.eta && ['received', 'checking', 'preparing', 'in_progress', 'needs_materials', 'review', 'revision'].includes(o.status) ? daysLeft(o.eta) : null;
-    if (left !== null && left <= 0) items.push(`<div class="nx nx-pay"><b>${left < 0 ? '예정일 지남' : '오늘 전달'}</b><span>예상 전달일 ${esc(o.eta)}${left < 0 ? `(${-left}일 지남)` : '(오늘)'}이에요. 결과물을 이미 메일이나 메신저로 보냈다면 '따로 보냄'으로 전달 완료 표시만 하고, 아니면 예정일을 고객과 맞춰 바꿔 주세요.</span><div><button class="btn btn-soft btn-xs" data-act="sent">따로 보냄</button><button class="btn btn-ghost btn-xs" data-act="eta">예정일 바꾸기</button></div></div>`);
+    if (left !== null && left <= 0) items.push(`<div class="nx nx-pay"><b>${left < 0 ? '예정일 지남' : '오늘 전달'}</b><span>예상 전달일 ${esc(o.eta)}${left < 0 ? `(${-left}일 지남)` : '(오늘)'}이에요. 결과물을 올리면 고객에게 바로 메일(파일 첨부)이 가요. 이미 메일이나 메신저로 보냈다면 '따로 보냄'으로 전달 완료 표시만 하고, 아니면 예정일을 고객과 맞춰 바꿔 주세요.</span><div><button class="btn btn-primary btn-xs" data-act="pickResult">결과물 올리기</button><button class="btn btn-soft btn-xs" data-act="sent">따로 보냄</button><button class="btn btn-ghost btn-xs" data-act="eta">예정일 바꾸기</button></div></div>`);
     if (o.status === 'quote_requested') items.push(`<div class="nx"><b>견적 확정</b><span>${esc((o.quote && o.quote.quoteReasons || [])[0] || '조건을 확인해 금액을 정해 주세요.')}</span><div><button class="btn btn-primary btn-xs" data-act="quote">견적 보내기</button></div></div>`);
     if (['received', 'checking', 'preparing', 'in_progress'].includes(o.status)) {
       items.push(`<div class="nx"><b>작업</b><span>${o.workStartedAt ? '작업지시문을 보며 결과물을 만들고 올려 주세요.' : '작업지시문을 복사해 시작하세요. 착수를 기록해 두면 작업 개시(청약철회 제한)의 근거로 남습니다.'}</span><div><button class="btn btn-dark btn-xs" data-act="copyBrief">지시문 복사</button>${o.workStartedAt ? '' : '<button class="btn btn-ghost btn-xs" data-act="started">착수 기록</button>'}<button class="btn btn-soft btn-xs" data-act="pickResult">결과물 올리기</button><button class="btn btn-ghost btn-xs" data-act="materials">자료 요청</button></div></div>`);
     }
     if (o.status === 'needs_materials') items.push(`<div class="nx"><b>자료 보완 대기</b><span>${o.missingNow && o.missingNow.length ? esc(o.missingNow.join(', ')) : '고객이 자료를 올리고 제출 완료를 누르면 알림이 옵니다.'}</span><div><button class="btn btn-ghost btn-xs" data-act="status" data-to="in_progress">보완 없이 진행</button></div></div>`);
-    if (['in_progress', 'review', 'revision'].includes(o.status) && o.files.results.length) items.push(`<div class="nx nx-go"><b>전달</b><span>결과물 ${o.files.results.length}개가 올라가 있습니다. 전달 완료로 바꾸면 고객에게 내려받기 메일이 갑니다.</span><div><button class="btn btn-primary btn-xs" data-act="deliver">전달 완료 처리</button></div></div>`);
+    if (['in_progress', 'review', 'revision'].includes(o.status) && o.files.results.length) items.push(`<div class="nx nx-go"><b>전달</b><span>결과물 ${o.files.results.length}개가 올라가 있습니다. 전달 완료로 바꾸면 고객에게 파일을 첨부한 메일이 갑니다.</span><div><button class="btn btn-primary btn-xs" data-act="deliver">전달 완료 처리</button></div></div>`);
     if (o.status === 'revision') items.push(`<div class="nx"><b>수정 요청</b><span>${esc(((o.messagesAll || []).filter((m) => m.type === 'revision').pop() || {}).text || '')}</span><div><button class="btn btn-soft btn-xs" data-act="pickResult">수정본 올리기</button></div></div>`);
     if (lastCustomer && lastCustomer.type !== 'revision') items.push(`<div class="nx"><b>답하지 않은 메시지</b><span>${esc(lastCustomer.text.slice(0, 120))}</span><div><button class="btn btn-ghost btn-xs" data-act="toLog">답장하기</button></div></div>`);
     if (o.status === 'delivered') items.push(`<div class="nx"><b>마무리</b><span>수정 요청 기간이 지나거나 고객이 만족하면 완료로 바꿔 주세요.</span><div><button class="btn btn-ghost btn-xs" data-act="status" data-to="completed">완료 처리</button></div></div>`);
@@ -165,9 +178,9 @@ ${this.statusCard()}
 ${cf.length ? `<ul class="ad-files">${cf.map((f) => `<li><span class="badge">${esc(SLOT[f.slot] || f.slot)}</span><span class="fn">${esc(f.name)}</span><span class="fm">${fmtSize(f.size)} · ${fmtAt(f.uploadedAt)}</span><button class="btn btn-soft btn-xs" data-dl="${esc(f.id)}">받기</button></li>`).join('')}</ul>` : '<p class="ad-none">올린 자료가 없습니다.</p>'}
 ${(o.links || []).length ? `<h3 class="ad-h3">대용량 링크</h3><ul class="ad-files">${o.links.map((l) => `<li><span class="badge">${esc(SLOT[l.slot] || l.slot)}</span><a class="fn" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.url)}</a></li>`).join('')}</ul>` : ''}</div>
 <div class="ad-card"><div class="ad-card-h"><h2>결과물 ${rf.length}개</h2><div><button class="btn btn-primary btn-xs" data-act="pickResult">결과물 올리기</button><button class="btn btn-ghost btn-xs" data-act="sync">Drive에서 가져오기</button></div></div>
-<div class="ad-drop" id="resultDrop">여기에 결과물 파일을 끌어 놓으세요${isSimulation(o) ? '<br><b class="pen-t">파일 이름 앞에 [가상데이터_실제연구결과아님]이 자동으로 붙습니다</b>' : ''}</div><ul class="sub-files" id="upList"></ul>
+<div class="ad-drop" id="resultDrop">여기에 결과물 파일을 끌어 놓으세요${isSimulation(o) ? '<br><b class="pen-t">파일 이름 앞에 [가상데이터_실제연구결과아님]이 자동으로 붙습니다</b>' : ''}</div>${this.autoSendHtml()}<ul class="sub-files" id="upList"></ul>
 ${rf.length ? `<ul class="ad-files">${rf.map((f) => `<li><span class="badge badge-green">결과</span><span class="fn">${esc(f.name)}</span><span class="fm">${fmtSize(f.size)} · ${fmtAt(f.uploadedAt)}</span><button class="btn btn-soft btn-xs" data-dl="${esc(f.id)}">받기</button><button class="btn btn-ghost btn-xs" data-rmres="${esc(f.id)}">삭제</button></li>`).join('')}</ul>` : ''}
-<p class="hint">Drive의 주문 폴더(2_결과물)에 직접 넣은 파일은 'Drive에서 가져오기'로 등록합니다. 결과물은 전달 완료로 바꿔야 고객에게 보입니다.</p></div>`;
+<p class="hint">Drive의 주문 폴더(2_결과물)에 직접 넣은 파일은 'Drive에서 가져오기'로 등록합니다. '올리면 바로 보내기'를 켜 두면 올리자마자 전달 완료로 바뀌고 고객에게 파일을 첨부한 메일이 가요. 끄면 전달 완료를 눌러야 고객에게 보입니다.</p></div>`;
     }
     // 기록·메시지
     const tpls = customerTemplates(o);
@@ -333,6 +346,8 @@ ${extraBtns}
     r.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => { this.tab = b.dataset.tab; sessionStorage.setItem('nm:adtab', this.tab); this.render(); }));
     const memo = r.querySelector('#memo');
     memo.addEventListener('change', async () => { try { await aapi('adminSetMemo', { orderNo: o.orderNo, memo: memo.value }); toast('메모를 저장했습니다.'); o.memo = memo.value; } catch (e) { toast(e.message, { error: true }); } });
+    const auto = r.querySelector('#autoSend');
+    if (auto) auto.addEventListener('change', () => { this.autoSend = auto.checked; });
     const pick = r.querySelector('#resultPick');
     pick.addEventListener('change', () => { this.uploadResults(Array.from(pick.files || [])); pick.value = ''; });
     const drop = r.querySelector('#resultDrop');
@@ -364,7 +379,12 @@ ${extraBtns}
       case 'started': this.run(b, 'adminMarkStarted', {}, '착수를 기록했습니다.'); break;
       case 'pickResult': r.querySelector('#resultPick').click(); break;
       case 'toLog': this.tab = 'log'; sessionStorage.setItem('nm:adtab', 'log'); this.render(); this.root.querySelector('#msgText').focus(); break;
-      case 'sync': { const res = await this.run(b, 'adminSyncResults', {}); if (res) toast(res.added.length ? `${res.added.length}개를 가져왔습니다.` : '새로 넣은 파일이 없습니다.'); break; }
+      case 'sync': {
+        const res = await this.run(b, 'adminSyncResults', {});
+        if (res && res.added.length && this.autoSend && this.canAutoSend()) { await this.deliverNow(`Drive에서 ${res.added.length}개를 가져와 전달 완료로 바꿨습니다.`); break; }
+        if (res) toast(res.added.length ? `${res.added.length}개를 가져왔습니다.` : '새로 넣은 파일이 없습니다.');
+        break;
+      }
       case 'zip': await this.zipAll(b); break;
       case 'send': {
         const text = r.querySelector('#msgText').value.trim();
@@ -405,8 +425,8 @@ ${extraBtns}
         break;
       }
       case 'deliver': {
-        const v = await confirmBox({ title: '전달 완료', html: `<p>결과물 ${o.files.results.length}개를 고객에게 공개하고 내려받기 메일을 보냅니다.</p><ul class="small">${o.files.results.map((f) => `<li>${esc(f.name)}</li>`).join('')}</ul><div class="field"><label class="label" for="dM">함께 보낼 안내 <small>선택</small></label><textarea class="textarea" id="dM" name="message" rows="2"></textarea></div>`, ok: '전달 완료' });
-        if (v) this.run(b, 'adminUpdateStatus', { status: 'delivered', message: v.message || '' }, '전달 완료로 바꿨습니다.');
+        const v = await confirmBox({ title: '전달 완료', html: `<p>결과물 ${o.files.results.length}개를 고객에게 공개하고 메일로 알립니다.</p><ul class="small">${o.files.results.map((f) => `<li>${esc(f.name)}</li>`).join('')}</ul><label class="check"><input type="checkbox" name="attach" checked><span>결과물 파일을 메일에 첨부하기</span></label><div class="field"><label class="label" for="dM">함께 보낼 안내 <small>선택</small></label><textarea class="textarea" id="dM" name="message" rows="2"></textarea></div>`, ok: '전달 완료' });
+        if (v) { const res = await this.run(b, 'adminUpdateStatus', { status: 'delivered', message: v.message || '', attach: v.attach !== false }); if (res) toast(`전달 완료로 바꿨습니다. ${mailResultText(res.mail)}`, { ms: 7000 }); }
         break;
       }
       case 'status': this.run(b, 'adminUpdateStatus', { status: b.dataset.to }, '단계를 바꿨습니다.'); break;
@@ -485,6 +505,31 @@ ${extraBtns}
         toast(`${file.name}: ${e.message}`, { error: true, ms: 7000 });
       }
     }
-    if (ok) this.reload(`결과물 ${ok}개를 올렸습니다. 전달 완료로 바꾸면 고객에게 공개됩니다.`);
+    if (!ok) return;
+    if (this.autoSend && this.canAutoSend()) { await this.deliverNow(`결과물 ${ok}개를 올리고 전달 완료로 바꿨습니다.`); return; }
+    this.reload(`결과물 ${ok}개를 올렸습니다. 전달 완료로 바꾸면 고객에게 공개됩니다.`);
+  }
+
+  // 올리면 바로 보내기(2026-12-01 운영자 요청): 켜 두면 결과물을 올리자마자 전달 완료로 바꾸고 파일을 첨부한 메일을 보낸다
+  autoSendHtml() {
+    const can = this.canAutoSend();
+    return `<label class="ad-auto${can ? '' : ' is-off'}"><input type="checkbox" id="autoSend"${can && this.autoSend ? ' checked' : ''}${can ? '' : ' disabled'}><span><b>올리면 고객에게 바로 보내기</b><small>${can ? '올리자마자 전달 완료로 바뀌고 파일을 첨부한 메일이 가요. 끄면 올리기만 해요.' : '결제 전이거나 취소된 주문이라 올려도 자동으로 보내지 않아요.'}</small></span></label>`;
+  }
+
+  async deliverNow(done) {
+    const list = this.root.querySelector('#upList');
+    const li = document.createElement('li');
+    li.innerHTML = '<span>고객에게 메일 보내기</span><b class="now">보내는 중</b>';
+    if (list) list.appendChild(li);
+    try {
+      const r = await aapi('adminUpdateStatus', { orderNo: this.o.orderNo, status: 'delivered', attach: true }, { timeoutMs: 180000 });
+      if (r.order) this.o = r.order;
+      this.render();
+      toast(`${done} ${mailResultText(r.mail)}`, { ms: 8000 });
+    } catch (e) {
+      li.querySelector('b').className = 'bad'; li.querySelector('b').textContent = '실패';
+      toast(`결과물은 올라갔지만 메일을 보내지 못했습니다(${e.message}). '전달 완료 처리'를 다시 눌러 주세요.`, { error: true, ms: 9000 });
+      if (!authLost(e)) this.reload();
+    }
   }
 }

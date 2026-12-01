@@ -49,6 +49,8 @@
 .hx-visual { position: relative; min-width: 0; }
 .hx-stage { position: relative; }
 .hx-vcard { position: absolute; z-index: 6; top: -30px; right: -26px; pointer-events: none; animation: hxCard .5s cubic-bezier(.2, .8, .2, 1) .4s both; }
+/* 운영자 입구(2026-12-01): 배지를 연달아 4번 누르면 관리자 화면. 누를 수 있게 하되 글자 선택·탭 강조는 막는다 */
+.hx-vcard, .hx-proof2 li:first-child { pointer-events: auto; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
 @keyframes hxCard { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 .hx-win {
   position: relative; background: #fff; border-radius: 20px; border: 1px solid rgba(11, 22, 51, .1); overflow: hidden;

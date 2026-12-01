@@ -137,7 +137,7 @@ export async function markSent(o) {
 <label class="check"><input type="checkbox" name="notify"><span>고객에게 전달 완료 메일도 보내기</span></label>`;
   const v = await confirmBox({ title: '따로 보낸 주문', html, ok: '전달 완료로 표시' });
   if (!v) return null;
-  return aapi('adminUpdateStatus', { orderNo: o.orderNo, status: 'delivered', notify: !!v.notify, date: v.date || '', message: '결과물을 전달했습니다.', internal: `따로 전달함${v.how ? `: ${String(v.how).trim()}` : ''}` });
+  return aapi('adminUpdateStatus', { orderNo: o.orderNo, status: 'delivered', notify: !!v.notify, attach: false, date: v.date || '', message: '결과물을 전달했습니다.', internal: `따로 전달함${v.how ? `: ${String(v.how).trim()}` : ''}` });
 }
 
 export async function changeEta(o) {

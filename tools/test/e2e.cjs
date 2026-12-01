@@ -48,6 +48,7 @@ const TITLES = {
   42: '첨삭은 한 가지 금액, 더 드는 작업은 운영자가 금액·이유를 보내고(결제 전 금액 바꾸기·결제 후 추가 결제), 요금 결제(맞춤 견적 10만~100만 원)로 바로 결제',
   43: '설문조사·통계분석도 한 화면 주문(단계·조회 비밀번호 없이), 기본 금액에 없는 일은 안내만, 상품 둘 이상인 결제는 1,000원 단위 상품 하나로',
   44: '관리자 결제 장부: 실제 받은 금액으로 결제 확인, 잘못 잡힌 결제 정정, 따로 보낸 주문 전달 완료, 받은 날 기준 돈 요약, 비밀번호 8자',
+  45: "운영자 입구(홈 '참고문헌 100% 실존 검증' 4번), 메일 확인 코드로 비밀번호 새로 정하기, 결과물을 올리면 바로 파일 첨부 메일",
   37: '실제 응답자 개인정보 비식별화 안내', 38: '제출·게재·유의성 보장 문구 없음', 39: '파일 보관 만료 및 접근 통제 테스트', 40: '관리자 가격 변경 시 신규 주문 가격 반영, 기존 주문 가격 유지',
 };
 // 같은 항목을 서버·계산 쪽에서 나눠 확인하는 기존 단위·API 테스트(node tools/test/run-all.mjs)
@@ -61,6 +62,7 @@ const BACKEND = {
   42: 'pricing: 첨삭 세 단계 금액·납기, editscope: 요청에서 필요한 단계 읽기, payplan: 맞춤 견적 상품 묶기, backend: 금액 바꾸기 메일·결제 연결표·결제 완료 알림',
   43: 'statextras: 요청에서 매개·조절·구조방정식 읽기, payplan: 1,000원 단위 상품 수량',
   44: 'backend: 받은 금액 확인·남은 금액, 장부 정정(받지 않음·받음·주문 금액), 대시보드 돈 요약·장부 확인, 따로 보낸 주문, 비밀번호 8자·초기화',
+  45: 'backend: 전달 메일 첨부(새 파일만·용량 초과·끄기), 확인 코드로 비밀번호 새로 정하기(5번 틀림·15분 만료·요청 제한)',
 };
 const results = [];
 const pageErrors = [];
@@ -885,6 +887,7 @@ async function tests() {
       g.prompts = await text(ap, '.ad-tabbody');
       await ap.click('[data-tab="files"]');
       g.filesNote = await text(ap, '#resultDrop');
+      await ap.uncheck('#autoSend');
       await ap.setInputFiles('#resultPick', [xlsx('analysis_result.xlsx')]);
       await toast(ap, '결과물 1개를 올렸습니다.');
       await waitText(ap, '.ad-files .fn', 'analysis_result.xlsx');
@@ -1521,6 +1524,8 @@ async function tests() {
     await withCtx({ admin: true }, async (ap) => {
       await ap.goto(`${BASE}/admin/#order=${x.orderNo}`);
       await ap.waitForSelector('.ad-ohead');
+      await ap.click('[data-tab="files"]');
+      await ap.uncheck('#autoSend');
       await ap.setInputFiles('#resultPick', [{ name, mimeType: MIME.docx, buffer: bytes }]);
       await toast(ap, '결과물 1개를 올렸습니다.');
       await waitText(ap, '.ad-files .fn', name);
@@ -1536,6 +1541,7 @@ async function tests() {
       await ap.waitForSelector('.ad-next [data-act="deliver"]');
       await ap.click('.ad-next [data-act="deliver"]');
       has(await text(ap, '.modal'), name, '전달 확인 창의 결과물 목록');
+      has(await text(ap, '.modal'), '결과물 파일을 메일에 첨부하기', '전달 확인 창의 첨부 선택');
       await ap.click('.modal [data-ok]');
       await toast(ap, '전달 완료로 바꿨습니다.');
     });
@@ -2697,6 +2703,94 @@ h.getElementById('pay').addEventListener('click', function () { setTimeout(funct
     await ap.click('#pwSave');
     await toast(ap, '두 칸이 서로 달라요');
   }));
+
+  /* ---------------------------------------------------------------- 45: 운영자 입구·비밀번호 새로 정하기·바로 보내기(2026-12-01) */
+  await check(45, "홈의 '참고문헌 100% 실존 검증'을 연달아 4번 누르면 관리자 화면(3번은 그대로), 아래 문구도 같음", async () => withCtx({}, async (p) => {
+    await p.goto(`${BASE}/`);
+    await p.waitForSelector('.hx-vcard');
+    await sleep(700);
+    for (let i = 0; i < 3; i++) await p.click('.hx-vcard');
+    await sleep(1500);
+    ok(!/\/admin\//.test(p.url()), '3번만 눌렀는데 관리자 화면으로 감');
+    await Promise.all([p.waitForURL(/\/admin\/$/), (async () => { for (let i = 0; i < 4; i++) await p.click('.hx-vcard'); })()]);
+    await p.waitForSelector('#toReset');
+    has(await text(p, '#lf'), '비밀번호 새로 정하기', '로그인 화면의 새로 정하기');
+    await p.goto(`${BASE}/`);
+    await p.waitForSelector('.hx-proof2 li');
+    await Promise.all([p.waitForURL(/\/admin\/$/), (async () => { for (let i = 0; i < 4; i++) await p.click('.hx-proof2 li:first-child'); })()]);
+  }));
+
+  await check(45, '로그인 화면에서 운영자 메일 확인 코드로 비밀번호를 8자로 새로 정하면 바로 로그인되고 예전 비밀번호는 안 됨', async () => {
+    const original = (await devInfo(true)).password;
+    const NEWPW = '2468ac13';
+    await withCtx({}, async (p) => {
+      await p.goto(`${BASE}/admin/`);
+      await p.waitForSelector('#toReset');
+      await p.click('#toReset');
+      await p.waitForSelector('#rsSend');
+      await p.fill('#rsCode', '12');
+      await p.click('#rsGo');
+      has(await text(p, '#rsErr'), '6자리', '코드 자리 수 안내');
+      await p.click('#rsSend');
+      await waitText(p, '#rsSent', '확인 코드를 보냈어요');
+      has(await text(p, '#rsSent'), '***@', '받는 주소는 가려서 보여 줌');
+      const sent = (await devInfo(true)).mails.filter((m) => /관리자 비밀번호 확인 코드/.test(m.subject)).pop();
+      ok(sent, '확인 코드 메일 없음');
+      const code = sent.subject.match(/(\d{6})$/)[1];
+      await p.fill('#rsCode', code);
+      await p.fill('#rsPw', '1234567'); await p.fill('#rsPw2', '1234567');
+      await p.click('#rsGo');
+      has(await text(p, '#rsErr'), '8자 이상', '8자 미만');
+      await p.fill('#rsPw', NEWPW); await p.fill('#rsPw2', `${NEWPW}x`);
+      await p.click('#rsGo');
+      has(await text(p, '#rsErr'), '서로 달라요', '두 칸이 다름');
+      await p.fill('#rsPw2', NEWPW);
+      await p.click('#rsGo');
+      await p.waitForSelector('.ad-nav');
+      await toast(p, '비밀번호를 새로 정했어요');
+    });
+    eq((await rawApi('adminLogin', { password: original })).error, 'login_failed', '예전 비밀번호 로그인');
+    // 다른 확인이 계속 쓰도록 원래 비밀번호로 되돌림
+    const tok = (await api('adminLogin', { password: NEWPW })).adminToken;
+    await api('adminChangePassword', { adminToken: tok, current: NEWPW, next: original });
+    ADMIN = '';
+  });
+
+  await check(45, '주문 목록: 주문이 여러 건이어도 열리고(두 번째 주문부터 나던 오류 고침) 받은 돈이 장부와 같음', async () => withCtx({ admin: true }, async (ap) => {
+    const a = await paidOrder({ input: paperIn({ title: 'E2E 목록 확인 주제 1' }) });
+    await makeOrder({ input: paperIn({ title: 'E2E 목록 확인 주제 2' }) });
+    for (const st of ['active', 'all']) {
+      await ap.goto(`${BASE}/admin/#orders?status=${st}`);
+      await ap.waitForSelector('.ad-list tbody tr');
+      ok((await ap.$$('.ad-list tbody tr')).length >= 2, `${st}: 목록 줄이 2개 미만`);
+      hasNot(await text(ap, '#admin'), '일시적인 오류', `${st}: 목록 오류`);
+    }
+    has(await text(ap, `.ad-list tr[data-go="${a.orderNo}"]`), won((await adminOrder(a.orderNo)).paidAmount), '받은 돈');
+  }));
+
+  await check(45, '결과물을 올리면 바로 전달 완료로 바뀌고 고객에게 메일이 감, 결제 전 주문은 자동으로 보내지 않음', async () => {
+    const x = await paidOrder({ input: paperIn({ title: 'E2E 바로 보내기 확인 주제' }) });
+    const u = await makeOrder({ input: paperIn({ title: 'E2E 결제 전 바로 보내기 막음 주제' }) });
+    await withCtx({ admin: true }, async (ap) => {
+      await ap.goto(`${BASE}/admin/#order=${u.orderNo}`);
+      await ap.waitForSelector('.ad-ohead');
+      await ap.click('[data-tab="files"]');
+      ok(await ap.isDisabled('#autoSend'), '결제 전 주문인데 바로 보내기를 켤 수 있음');
+      await ap.goto(`${BASE}/admin/#order=${x.orderNo}`);
+      await waitText(ap, '.ad-ohead', x.orderNo);
+      await ap.waitForSelector('#autoSend');
+      ok(await ap.isChecked('#autoSend'), '바로 보내기가 기본으로 켜져 있지 않음');
+      await ap.setInputFiles('#resultPick', [docx('E2E_바로보내기.docx', 2600)]);
+      // 에뮬레이터 하루 메일 한도(100통)를 앞선 확인이 다 썼으면 메일은 대기열로 간다(그때는 대기 안내)
+      await toast(ap, '결과물 1개를 올리고 전달 완료로 바꿨습니다.');
+      await waitText(ap, '.oh-tags', '전달 완료');
+    });
+    eq((await adminOrder(x.orderNo)).status, 'delivered', '주문 상태');
+    const dev = await devInfo(true);
+    const m = [...dev.mails, ...dev.queued].filter((v) => v.to.includes(x.contact.email) && /결과물이 전달/.test(v.subject));
+    eq(m.length, 1, '고객 전달 메일 수(보냄 또는 대기)');
+    eq((await getOrder(x)).files.results.length, 1, '고객 화면 결과물 수');
+  });
 }
 
 /* =================================================================== 39: 시계를 앞당기는 확인(마지막) */
