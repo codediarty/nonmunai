@@ -4,6 +4,9 @@
 import { aapi, esc, won, toast, fmtAt, etaChip, pill, METHOD_LABEL, SERVICE_LABEL, copyText, confirmBox, busy, authLost, daysLeft } from './core.js';
 import { workBrief } from './brief.js';
 import { confirmReceived, markSent, changeEta } from './pay.js';
+import { SLOT, mailResultText } from './order.js';
+import { orderFacts } from '../app/order-view.js';
+import { blobToBase64, base64ToBlob, saveBlob, fmtSize } from '../app/files.js';
 
 const KIND = {
   pay: '결제 확인', late: '예정일 지남', today: '오늘 전달', ledger: '장부 확인', quote: '견적 보내기', msg: '새 메시지',
@@ -97,11 +100,9 @@ export async function renderDashboard(root, go) {
 <section class="ad-card" id="todo"><div class="ad-card-h"><h2>지금 할 일 ${items.length ? `<span class="ad-count">${items.length}</span>` : ''}</h2><button type="button" class="btn btn-ghost btn-xs" data-act="all" hidden>모두 보기</button></div>
 ${todoHtml(items)}
 ${c.payment ? '<p class="hint">결제 확인은 아임웹 주문 내역이나 통장에서 실제로 들어온 금액을 보고 그 금액을 적어 기록해요.</p>' : ''}</section>
-<section class="ad-card" id="queue"><h2>작업 순서 ${d.queue.length ? `<span class="ad-count">${d.queue.length}</span>` : ''}</h2>${d.queue.length ? `<ol class="ad-queue">${d.queue.map((x, i) => `<li>
-<span class="q-no">${i + 1}</span>
-<div class="q-main"><a href="#order=${esc(x.orderNo)}" class="q-title">${x.priority ? '<em class="badge badge-amber">우선</em> ' : ''}${esc(x.title || x.summary || x.productName)}</a><small>${esc(x.orderNo)} · ${esc(x.name || '')} · ${esc(SERVICE_LABEL[x.service] || '')} · ${esc(x.productName)}${x.workStarted ? ' · <b class="ok-t">착수함</b>' : ''}</small></div>
-<div class="q-side">${pill(x.status, x.statusLabel)}${etaChip(x.eta)}${queueMoney(x)}</div>
-<div class="q-act"><button class="btn btn-soft btn-xs" type="button" data-brief="${esc(x.orderNo)}">지시문 복사</button></div></li>`).join('')}</ol>` : '<p class="ad-none">진행 중인 작업이 없어요.</p>'}</section>
+<section class="ad-card" id="queue"><div class="ad-card-h"><h2>작업할 주문 ${d.queue.length ? `<span class="ad-count">${d.queue.length}</span>` : ''}</h2></div>
+<p class="wk-guide"><span><i>1</i>의뢰인 파일 받기</span><span><i>2</i>요청 사항 확인</span><span><i>3</i>결과물 올리면 고객에게 파일 첨부 메일, 전달 완료</span></p>
+${workListHtml(d.queue)}</section>
 </div>
 <aside class="ad-side">
 ${moneyHtml(d.money, c.unpaid)}
@@ -166,6 +167,137 @@ ${moneyHtml(d.money, c.unpaid)}
     }
     return undefined;
   }));
+  bindWork(root, d.queue, reload);
+}
+
+/* ------------------------------------------------------------------ 작업할 주문(2026-12-01 운영자 요청) */
+// 주문 한 건이 한 장: ① 의뢰인 파일 바로 받기(하나씩·모두) ② 요청 사항 ③ 결과물을 올리면 고객에게 파일 첨부 메일이 가고 전달 완료
+const MAX_UP = 20 * 1024 * 1024;
+
+function workListHtml(queue) {
+  if (!queue.length) return '<p class="ad-none">작업할 주문이 없어요. 결제가 확인되면 여기에 나와요.</p>';
+  return `<ol class="wk-list">${queue.map(workCard).join('')}</ol>`;
+}
+
+function workCard(x, i) {
+  const files = (x.files && x.files.customer) || [];
+  const links = x.links || [];
+  const facts = x.input ? orderFacts(x).filter(([k]) => k !== '요청 사항' && k !== '올린 자료') : [];
+  const req = String(((x.input || {}).common || {}).request || '').trim();
+  const msgs = x.msgs || [];
+  const results = (x.files && x.files.results) || 0;
+  return `<li class="wk" data-no="${esc(x.orderNo)}">
+<div class="wk-head"><span class="q-no">${i + 1}</span>
+<div class="wk-title"><a href="#order=${esc(x.orderNo)}" class="q-title">${x.priority ? '<em class="badge badge-amber">우선</em> ' : ''}${esc(x.name || '이름 없음')} · ${esc(x.title || x.summary || x.productName)}</a>
+<small>${esc(x.orderNo)} · ${esc(x.productName)} · ${fmtAt(x.createdAt, { time: false })} 접수${x.workStarted ? ' · <b class="ok-t">착수함</b>' : ''}${results ? ` · 올린 결과물 ${results}개` : ''}</small></div>
+<div class="q-side">${pill(x.status, x.statusLabel)}${etaChip(x.eta)}${queueMoney(x)}</div></div>
+<div class="wk-body">
+<section class="wk-step"><h3><i>1</i>의뢰인 파일 ${files.length}개</h3>
+${files.length ? `<ul class="wk-files">${files.map((f) => `<li><span class="badge">${esc(SLOT[f.slot] || f.slot)}</span><span class="fn" title="${esc(f.name)}">${esc(f.name)}</span><span class="fm">${fmtSize(f.size)}</span><button class="btn btn-soft btn-xs" type="button" data-wk="dl" data-file="${esc(f.id)}">받기</button></li>`).join('')}</ul>` : '<p class="wk-none">고객이 올린 파일이 없어요.</p>'}
+${links.length ? `<ul class="wk-links">${links.map((l) => `<li><span class="badge">${esc(SLOT[l.slot] || l.slot || '링크')}</span><a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.url)}</a></li>`).join('')}</ul>` : ''}
+<div class="wk-row">${files.length > 1 ? '<button class="btn btn-dark btn-xs" type="button" data-wk="zip">모두 받기(zip)</button>' : ''}<button class="btn btn-ghost btn-xs" type="button" data-brief="${esc(x.orderNo)}">작업지시문 복사</button></div></section>
+<section class="wk-step"><h3><i>2</i>요청 사항</h3>
+${facts.length ? `<dl class="wk-facts">${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v || '-')}</dd></div>`).join('')}</dl>` : ''}
+${req ? `<div class="wk-req${req.length > 220 ? ' is-long' : ''}"><b>고객이 적은 요청</b><p class="wk-req-t">${esc(req)}</p>${req.length > 220 ? '<button class="ad-link wk-more" type="button" data-wk="more">전체 보기</button>' : ''}</div>` : '<p class="wk-none">따로 적은 요청은 없어요.</p>'}
+${msgs.length ? `<div class="wk-msgs">${msgs.map((m) => `<p><span class="badge badge-pen">${esc(MSG_TYPE[m.type] || m.type)}</span>${esc(m.text)} <small>${fmtAt(m.at)}</small></p>`).join('')}</div>` : ''}</section>
+</div>
+<div class="wk-foot"><h3><i>3</i>결과물 올리고 보내기</h3>
+<div class="wk-drop" data-wk="pick" role="button" tabindex="0"><b>여기에 결과물을 끌어 놓거나 눌러서 고르세요</b><small>올리면 ${esc(x.name || '고객')}님${x.email ? `(${esc(x.email)})` : ''}에게 파일을 첨부한 메일이 가고 전달 완료로 바뀌어요</small></div>
+<ul class="sub-files wk-up"></ul></div>
+</li>`;
+}
+
+function bindWork(root, queue, reload) {
+  const cards = root.querySelectorAll('.wk');
+  if (!cards.length) return;
+  const pick = document.createElement('input');
+  pick.type = 'file'; pick.multiple = true; pick.hidden = true; pick.id = 'wkPick';
+  root.appendChild(pick);
+  let target = null;
+  pick.addEventListener('change', () => { const fs = Array.from(pick.files || []); pick.value = ''; if (target && fs.length) sendResults(target.card, target.x, fs, reload); });
+  cards.forEach((card) => {
+    const x = queue.find((q) => q.orderNo === card.dataset.no);
+    if (!x) return;
+    card.querySelectorAll('[data-wk]').forEach((b) => b.addEventListener('click', () => {
+      const act = b.dataset.wk;
+      if (act === 'dl') downloadOne(b, x, b.dataset.file);
+      else if (act === 'zip') zipAll(b, x);
+      else if (act === 'more') { const box = card.querySelector('.wk-req'); const open = box.classList.toggle('is-open'); b.textContent = open ? '접기' : '전체 보기'; }
+      else if (act === 'pick') { target = { card, x }; pick.click(); }
+    }));
+    const drop = card.querySelector('.wk-drop');
+    drop.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); drop.click(); } });
+    drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('is-over'); });
+    drop.addEventListener('dragleave', () => drop.classList.remove('is-over'));
+    drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('is-over'); const fs = Array.from(e.dataTransfer.files || []); if (fs.length) sendResults(card, x, fs, reload); });
+  });
+}
+
+async function downloadOne(btn, x, id) {
+  busy(btn, true);
+  try {
+    const res = await aapi('adminDownloadFile', { orderNo: x.orderNo, fileId: id }, { timeoutMs: 180000 });
+    saveBlob(base64ToBlob(res.data, res.mime), res.name || 'file');
+  } catch (e) { if (!authLost(e)) toast(e.message, { error: true }); }
+  busy(btn, false);
+}
+
+// 의뢰인 파일을 모두 한 zip으로(작업지시문.txt 포함)
+async function zipAll(btn, x) {
+  busy(btn, true, '압축 중');
+  try {
+    const o = (await aapi('adminGetOrder', { orderNo: x.orderNo })).order;
+    const JSZip = (await import('jszip')).default;
+    const zip = new JSZip();
+    const used = {};
+    for (const f of o.files.customer) {
+      const res = await aapi('adminDownloadFile', { orderNo: o.orderNo, fileId: f.id }, { timeoutMs: 180000 });
+      let name = `${SLOT[f.slot] || f.slot}_${res.name || f.name}`;
+      if (used[name]) name = name.replace(/(\.[^.]+)?$/, `_${++used[name]}$1`); else used[name] = 1;
+      zip.file(name, res.data, { base64: true });
+    }
+    zip.file('작업지시문.txt', workBrief(o));
+    saveBlob(await zip.generateAsync({ type: 'blob' }), `${o.orderNo}_${o.contact && o.contact.name ? o.contact.name : '고객'}_자료.zip`);
+  } catch (e) { if (!authLost(e)) toast(e.message, { error: true }); }
+  busy(btn, false);
+}
+
+// 결과물 올리기 → 전달 완료와 파일 첨부 메일. 여러 주문이 한 화면에 있으니 받는 사람과 파일을 한 번 보여 주고 보낸다
+async function sendResults(card, x, files, reload) {
+  const big = files.filter((f) => f.size > MAX_UP);
+  if (big.length) { toast(`20MB가 넘는 파일(${big.map((f) => f.name).join(', ')})은 주문 화면에서 Drive 주문 폴더(2_결과물)에 넣고 'Drive에서 가져오기'를 눌러 주세요.`, { error: true, ms: 9000 }); return; }
+  const v = await confirmBox({
+    title: '결과물 보내기',
+    html: `<p><b>${esc(x.name || '고객')}</b>님${x.email ? `(${esc(x.email)})` : ''}에게 아래 파일을 첨부해 메일로 보내고 전달 완료로 바꿔요.</p><ul class="small">${files.map((f) => `<li>${esc(f.name)} <span class="muted">${fmtSize(f.size)}</span></li>`).join('')}</ul><div class="field"><label class="label" for="wkMsg">함께 보낼 말 <small>선택</small></label><textarea class="textarea" id="wkMsg" name="message" rows="2"></textarea></div>`,
+    ok: '올리고 보내기',
+  });
+  if (!v) return;
+  const list = card.querySelector('.wk-up');
+  const row = (label) => { const li = document.createElement('li'); li.innerHTML = `<span>${esc(label)}</span><b class="now">하는 중</b>`; list.appendChild(li); return li; };
+  const done = (li, ok, text) => { const b = li.querySelector('b'); b.className = ok ? 'ok' : 'bad'; b.textContent = text || (ok ? '완료' : '실패'); };
+  let ok = 0;
+  for (const file of files) {
+    const li = row(`${file.name} 올리기`);
+    try {
+      await aapi('adminUploadResult', { orderNo: x.orderNo, name: file.name, mime: file.type || 'application/octet-stream', data: await blobToBase64(file) }, { timeoutMs: 300000 });
+      done(li, true); ok++;
+    } catch (e) {
+      done(li, false);
+      if (authLost(e)) return;
+      toast(`${file.name}: ${e.message}`, { error: true, ms: 7000 });
+    }
+  }
+  if (!ok) return;
+  const li = row(`${x.name || '고객'}님에게 메일 보내기`);
+  try {
+    const r = await aapi('adminUpdateStatus', { orderNo: x.orderNo, status: 'delivered', attach: true, message: String(v.message || '').trim() }, { timeoutMs: 180000 });
+    done(li, true);
+    toast(`${x.name || '고객'}님 결과물 ${ok}개를 올리고 전달 완료로 바꿨습니다. ${mailResultText(r.mail)}`, { ms: 9000 });
+    reload();
+  } catch (e) {
+    done(li, false);
+    if (!authLost(e)) toast(`결과물은 올라갔지만 메일을 보내지 못했습니다(${e.message}). 주문 화면에서 '전달 완료 처리'를 눌러 주세요.`, { error: true, ms: 9000 });
+  }
 }
 
 /* ------------------------------------------------------------------ 주문 목록 */

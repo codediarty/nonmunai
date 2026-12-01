@@ -11,7 +11,7 @@ import { EXTRA_WORK, neededLevel } from '../app/edit-scope.js';
 import { statExtras } from '../app/stat-extras.js';
 import { unitLink } from '../app/pay-plan.js';
 
-const SLOT = { manuscript: '기존 원고', materials: '참고 자료', toc: '목차', format: '양식', feedback: '피드백', questionnaire: '설문지', proposal: '연구계획서', data: '데이터', prevResult: '기존 분석', codebook: '변수 설명', other: '기타', result: '결과물' };
+export const SLOT = { manuscript: '기존 원고', materials: '참고 자료', toc: '목차', format: '양식', feedback: '피드백', questionnaire: '설문지', proposal: '연구계획서', data: '데이터', prevResult: '기존 분석', codebook: '변수 설명', other: '기타', result: '결과물' };
 // 결과물을 올리면 바로 전달·메일(파일 첨부)하지 않는 단계: 결제 전이거나 끝난 주문(2026-12-01)
 const AUTO_SEND_OFF = ['draft', 'quote_requested', 'pending_payment', 'cancelled'];
 // 전달 메일 결과(서버 mail)를 운영자에게 알리는 문구

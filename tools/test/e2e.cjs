@@ -2768,6 +2768,43 @@ h.getElementById('pay').addEventListener('click', function () { setTimeout(funct
     has(await text(ap, `.ad-list tr[data-go="${a.orderNo}"]`), won((await adminOrder(a.orderNo)).paidAmount), '받은 돈');
   }));
 
+  await check(45, '대시보드 작업할 주문: 의뢰인 파일을 바로 받고 요청 사항이 보이며, 결과물을 올리면 받는 사람을 한 번 보여 주고 메일·전달 완료', async () => {
+    const bytes = zipBytes(2300, 9);
+    const x = await paidOrder({ input: paperIn({ title: 'E2E 대시보드 작업 주제', request: 'E2E 대시보드 요청: 표는 APA 7판으로' }), files: [{ slot: 'materials', ...file('E2E_대시보드_자료.docx', bytes) }] });
+    await withCtx({ admin: true }, async (ap) => {
+      await ap.goto(`${BASE}/admin/#`);
+      const card = `.wk[data-no="${x.orderNo}"]`;
+      await ap.waitForSelector(card);
+      const t = await text(ap, card);
+      has(t, 'E2E_대시보드_자료.docx', '의뢰인 파일');
+      has(t, 'E2E 대시보드 요청: 표는 APA 7판으로', '요청 사항');
+      has(t, x.contact.email, '받는 사람 안내');
+      const got = await downloadVia(ap, `${card} [data-wk="dl"]`);
+      eq(got.name, 'E2E_대시보드_자료.docx', '받은 파일 이름');
+      ok(Buffer.compare(got.bytes, bytes) === 0, '받은 파일 내용이 고객이 올린 것과 다름');
+      const [fc] = await Promise.all([ap.waitForEvent('filechooser'), ap.click(`${card} [data-wk="pick"]`)]);
+      await fc.setFiles([docx('E2E_대시보드_결과.docx', 2500)]);
+      await ap.waitForSelector('.modal');
+      has(await text(ap, '.modal'), x.contact.email, '보내기 확인 창의 받는 사람');
+      has(await text(ap, '.modal'), 'E2E_대시보드_결과.docx', '보내기 확인 창의 파일');
+      await ap.click('.modal [data-ok]');
+      await toast(ap, '전달 완료로 바꿨습니다');
+      await ap.waitForFunction((sel) => !document.querySelector(sel), card, { timeout: 20000 });
+      await noHScroll(ap, '대시보드');
+    });
+    eq((await adminOrder(x.orderNo)).status, 'delivered', '주문 상태');
+    const dev = await devInfo(true);
+    eq([...dev.mails, ...dev.queued].filter((v) => v.to.includes(x.contact.email) && /결과물이 전달/.test(v.subject)).length, 1, '고객 전달 메일 수(보냄 또는 대기)');
+    eq((await getOrder(x)).files.results.map((f) => f.name).join(','), 'E2E_대시보드_결과.docx', '고객 화면 결과물');
+  });
+
+  await check(45, '대시보드 작업할 주문은 휴대전화 화면에서도 가로로 넘치지 않음', async () => withCtx({ admin: true, mobile: true }, async (ap) => {
+    await paidOrder({ input: paperIn({ title: 'E2E 모바일 대시보드 주제', request: 'E2E 모바일 요청 '.repeat(30) }), files: [{ slot: 'materials', ...docx('E2E_아주_긴_파일_이름_모바일_대시보드_확인용_자료.docx') }] });
+    await ap.goto(`${BASE}/admin/#`);
+    await ap.waitForSelector('.wk');
+    await noHScroll(ap, '모바일 대시보드');
+  }));
+
   await check(45, '결과물을 올리면 바로 전달 완료로 바뀌고 고객에게 메일이 감, 결제 전 주문은 자동으로 보내지 않음', async () => {
     const x = await paidOrder({ input: paperIn({ title: 'E2E 바로 보내기 확인 주제' }) });
     const u = await makeOrder({ input: paperIn({ title: 'E2E 결제 전 바로 보내기 막음 주제' }) });

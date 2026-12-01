@@ -1918,7 +1918,8 @@ function api_adminDashboard(req) {
     var getRow = function () { return row || (row = adminRow_(o, ps)); };
     if (o.status === 'quote_requested') { c.quote++; quotes.push(getRow()); }
     if (o.status === 'pending_payment') { c.unpaid++; waiting.push(getRow()); money.waiting += t.due; }
-    if (o.status === 'needs_materials') c.materials++;
+    // 자료 보완을 기다리는 주문도 작업할 주문에 둔다(받은 파일을 내려받아 미리 볼 수 있게, 2026-12-01)
+    if (o.status === 'needs_materials') { c.materials++; queue.push(getRow()); }
     if (['received', 'checking', 'preparing', 'in_progress'].indexOf(o.status) >= 0) { c.working++; queue.push(getRow()); }
     if (o.status === 'review') { c.review++; queue.push(getRow()); }
     if (o.status === 'revision') { c.revision++; queue.push(getRow()); }
@@ -1943,6 +1944,31 @@ function api_adminDashboard(req) {
   c.payment = claims.length;
   c.issues = issues.length;
   queue.sort(function (a, b) { return (a.priority === b.priority ? 0 : a.priority ? -1 : 1) || String(a.eta || '9').localeCompare(String(b.eta || '9')); });
+  // 작업할 주문(2026-12-01 운영자 요청): 대시보드에서 의뢰인 파일 받기, 요청 사항 확인, 결과물 올리기를 한 번에 하도록
+  // 주문마다 고객이 올린 파일, 주문서 입력, 답하지 않은 고객 메시지를 붙인다(파일·메시지 시트는 한 번만 읽음)
+  var filesBy = {}, msgsBy = {};
+  rows_('files').forEach(function (r, i) {
+    var f = fileFromRow_(r, i + 2);
+    if (f.state === 'active') (filesBy[f.orderNo] = filesBy[f.orderNo] || []).push(f);
+  });
+  rows_('messages').forEach(function (r) {
+    if (String(r[2]) !== 'customer' || String(r[5]) === 'Y') return;
+    (msgsBy[String(r[0])] = msgsBy[String(r[0])] || []).push({ at: iso_(r[1]), type: String(r[3]), text: String(r[4]).slice(0, 800) });
+  });
+  queue.forEach(function (v) {
+    var o = orderMap[v.orderNo];
+    var data = orderData_(o);
+    var fs = filesBy[v.orderNo] || [];
+    v.input = data.input || {};
+    v.design = data.design ? { designLabel: data.design.designLabel || '', methodLabel: data.design.methodLabel || '' } : null;
+    v.quote = { mainCode: (data.quote || {}).mainCode || '' };
+    v.links = (data.links || []).filter(function (l) { return l && l.url; }).map(function (l) { return { slot: l.slot || '', url: String(l.url) }; });
+    v.files = {
+      customer: fs.filter(function (f) { return f.kind === 'customer'; }).map(function (f) { return { id: f.id, name: f.name, size: f.size, slot: f.slot, uploadedAt: iso_(f.uploadedAt) }; }),
+      results: fs.filter(function (f) { return f.kind === 'result'; }).length,
+    };
+    v.msgs = (msgsBy[v.orderNo] || []).slice(-3);
+  });
   due.sort(function (a, b) { return String(a.eta).localeCompare(String(b.eta)); });
   var unread = [];
   rows_('messages').forEach(function (r) { if (String(r[2]) === 'customer' && String(r[5]) !== 'Y') unread.push({ orderNo: String(r[0]), at: iso_(r[1]), type: String(r[3]), text: String(r[4]).slice(0, 200), name: (orderMap[String(r[0])] || {}).name || '' }); });

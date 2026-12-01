@@ -1016,3 +1016,35 @@ t('관리자 주문 목록: 주문이 여러 개여도 열리고 받은 금액�
   assert.equal(rb.paidAmount, b.clientTotal);
   assert.equal(rows.find((r) => r.orderNo === a.orderNo).paidAmount, 0);
 });
+
+// 2026-12-01 운영자 요청: 대시보드에서 의뢰인 파일 받기·요청 확인·결과물 올리기를 한 번에
+t('대시보드 작업할 주문: 의뢰인 파일, 주문서 요청, 답하지 않은 고객 메시지, 자료 보완 대기 주문까지 함께 보냄', () => {
+  const x = makeEnv();
+  const token = x.login();
+  const input = { common: { fieldId: 'edu', title: '대시보드 확인 주제', keywords: [], method: 'auto', due: '', request: '표는 APA 7판, 참고문헌은 최근 5년 위주로 부탁드려요.' }, paper: { typeId: 'master', task: 'full' }, addons: {} };
+  const q = computeQuote(DEFAULT_CATALOG, { service: 'paper', paper: input.paper, addons: input.addons });
+  const r = x.ok('createOrder', { service: 'paper', input, contact: CONTACT, pin: '2468', consents: CONSENTS, design: { title: input.common.title }, clientQuote: { total: q.total } });
+  const auth = { orderNo: r.orderNo, token: r.token };
+  x.ok('uploadFile', { ...auth, slot: 'materials', name: '참고자료.docx', mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', data: DOCX });
+  x.ok('submitOrder', auth);
+  x.ok('adminConfirmPayment', { adminToken: token, orderNo: r.orderNo });
+  x.ok('addMessage', { ...auth, type: 'question', text: '그림 번호도 넣어 주세요.' });
+  const m = paperOrder(x);
+  x.ok('submitOrder', { orderNo: m.orderNo, token: m.token });
+  x.ok('adminConfirmPayment', { adminToken: token, orderNo: m.orderNo });
+  x.ok('adminRequestMaterials', { adminToken: token, orderNo: m.orderNo, items: ['학교 양식'], message: '' });
+  const d = x.ok('adminDashboard', { adminToken: token });
+  const w = d.queue.find((v) => v.orderNo === r.orderNo);
+  assert.ok(w, '작업할 주문에 없음');
+  assert.deepEqual(w.files.customer.map((f) => f.name), ['참고자료.docx']);
+  assert.ok(w.files.customer[0].id);
+  assert.equal(w.files.results, 0);
+  assert.equal(w.input.common.request, input.common.request);
+  assert.equal(w.email, CONTACT.email);
+  assert.deepEqual(w.msgs.map((v) => v.text), ['그림 번호도 넣어 주세요.']);
+  const wm = d.queue.find((v) => v.orderNo === m.orderNo);
+  assert.ok(wm && wm.status === 'needs_materials', '자료 보완 대기 주문');
+  // 받은 파일은 대시보드의 id로 바로 내려받음
+  const dl = x.ok('adminDownloadFile', { adminToken: token, orderNo: r.orderNo, fileId: w.files.customer[0].id });
+  assert.equal(dl.data, DOCX);
+});
