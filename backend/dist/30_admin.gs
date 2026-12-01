@@ -24,7 +24,9 @@ function api_adminChangePassword(req) {
   var stored = (prop_('ADMIN_HASH') || '').split('$');
   if (!safeEq_(stored[1], hashPassword_(String(req.current || ''), stored[0]))) throw appError_('login_failed', '현재 비밀번호가 맞지 않습니다.');
   var next = String(req.next || '');
-  if (next.length < 10) throw appError_('invalid', '새 비밀번호는 10자 이상으로 정해 주세요.');
+  // 8자 이상(2026-12-01 운영자 요청, 숫자 8자리도 됨). 로그인은 15분에 8번까지만 시도할 수 있다
+  if (next.length < 8) throw appError_('invalid', '새 비밀번호는 8자 이상으로 정해 주세요.');
+  if (next.length > 100) throw appError_('invalid', '새 비밀번호가 너무 깁니다.');
   var salt = randomString_(12);
   props_().setProperty('ADMIN_HASH', salt + '$' + hashPassword_(next, salt));
   props_().setProperty('ADMIN_VERSION', String(Number(prop_('ADMIN_VERSION') || 1) + 1));
@@ -32,58 +34,157 @@ function api_adminChangePassword(req) {
   return { changed: true, adminToken: makeAdminToken_() };
 }
 
-function adminRow_(o) {
+// pays: 이 주문의 결제 기록(있으면 시트를 다시 읽지 않음). 받은 금액은 주문 시트가 아니라 결제 장부로 계산한다
+function adminRow_(o, pays) {
   var data = orderData_(o);
-  var due = 0, claimed = 0;
-  paymentsFor_(o.orderNo).forEach(function (p) { if (p.status === 'requested') due += p.amount; if (p.status === 'claimed') claimed += p.amount; });
+  var t = payTotals_(pays || paymentsFor_(o.orderNo));
   return {
     orderNo: o.orderNo, status: o.status, statusLabel: STATUS[o.status] || o.status, service: o.service, serviceLabel: SERVICE_LABEL[o.service],
-    productName: o.productName, summary: o.summary, amount: o.amount, paidAmount: o.paidAmount, payStatus: o.payStatus, due: due, claimed: claimed,
+    productName: o.productName, summary: o.summary, amount: o.amount, paidAmount: t.paid, payStatus: o.payStatus, due: t.due, claimed: t.claimed,
+    balance: Math.max(0, (o.amount || 0) - t.paid), over: Math.max(0, t.paid - (o.amount || 0)), lastPaidAt: iso_(t.lastAt),
     name: o.name, email: o.email, phone: o.phone, createdAt: iso_(o.createdAt), paidAt: iso_(o.paidAt), eta: o.eta ? ymd_(o.eta) : '',
     deliveredAt: iso_(o.deliveredAt), priority: o.priority, quoteRequired: o.quoteRequired, title: (data.design || {}).title || (data.input && data.input.common ? data.input.common.title : '') || '',
     deleted: !!o.deletedState, workStarted: !!data.workStartedAt,
   };
 }
 
+// 결제 단계를 지난 주문(작업 중·전달·완료). 이 주문에 남은 결제 요청은 '받을 돈'이다
+var PAST_PAY_STATUSES = ['payment_review', 'received', 'checking', 'preparing', 'in_progress', 'needs_materials', 'review', 'revision', 'delivered', 'completed'];
+
+// 장부를 다시 봐야 하는 주문(2026-12-01): 대시보드 '장부 확인'과 결제 장부에 표시
+function ledgerIssue_(o, t) {
+  var amount = o.amount || 0;
+  if (o.status === 'draft') return null;
+  if (o.status === 'cancelled') return t.paid > 0 ? { kind: 'refund', text: '취소된 주문인데 받은 돈 ' + won(t.paid) + '이 장부에 있어요. 환불했으면 장부를 고쳐 주세요.' } : null;
+  var past = PAST_PAY_STATUSES.indexOf(o.status) >= 0 && o.status !== 'payment_review';
+  if (past && t.paid === 0 && t.claimed === 0) return { kind: 'nopay', text: '작업을 시작한 주문인데 받은 돈이 기록돼 있지 않아요.' };
+  if (amount > 0 && t.paid > amount) return { kind: 'over', text: '주문 금액보다 ' + won(t.paid - amount) + ' 더 받은 것으로 기록돼 있어요.' };
+  if (t.paid > 0 && t.paid < amount && t.due + t.claimed === 0) return { kind: 'short', text: '주문 금액보다 ' + won(amount - t.paid) + ' 덜 받았는데 남은 결제 요청이 없어요.' };
+  if ((o.paidAmount || 0) !== t.paid) return { kind: 'drift', text: '주문에 적힌 결제 금액(' + won(o.paidAmount || 0) + ')이 장부(' + won(t.paid) + ')와 달라요.' };
+  return null;
+}
+
+function monthKeyOf_(d) { return d ? Utilities.formatDate(d, TZ, 'yyyy-MM') : ''; }
+function prevMonthKey_(key) {
+  var y = Number(key.slice(0, 4)), m = Number(key.slice(5, 7));
+  return m === 1 ? (y - 1) + '-12' : y + '-' + ('0' + (m - 1)).slice(-2);
+}
+function allPayments_() {
+  return rows_('payments').map(function (r, i) { return paymentFromRow_(r, i + 2); }).filter(function (p) { return p.id && p.orderNo && p.orderNo !== 'undefined'; });
+}
+
+// 오늘의 작업(2026-12-01 다시 만듦): 지금 할 일(결제 확인·오늘 전달·예정일 지남·견적·메시지·장부 확인)과
+// 돈(이번 달·지난달 받은 돈, 확인 기다리는 돈, 작업 중 주문의 받을 돈, 결제 전 주문의 결제 대기)을 장부 기준으로 모은다
 function api_adminDashboard(req) {
   requireAdmin_(req);
   var orders = allOrders_();
-  var today = ymd_(now_());
-  var c = { quote: 0, payment: 0, materials: 0, working: 0, review: 0, revision: 0, overdue: 0, dueToday: 0, unpaid: 0, delivered30: 0, drafts: 0 };
-  var queue = [], claims = [], quotes = [], recent = [];
-  var monthKey = Utilities.formatDate(now_(), TZ, 'yyyy-MM');
-  var revenue = 0, revenueCount = 0;
+  var now = now_();
+  var today = ymd_(now);
+  var monthKey = monthKeyOf_(now);
+  var prevKey = prevMonthKey_(monthKey);
+  var c = { quote: 0, payment: 0, materials: 0, working: 0, review: 0, revision: 0, overdue: 0, dueToday: 0, unpaid: 0, delivered30: 0, drafts: 0, issues: 0 };
+  var queue = [], claims = [], quotes = [], recent = [], waiting = [], due = [], issues = [];
+  var money = { month: { key: monthKey, sum: 0, count: 0 }, prev: { key: prevKey, sum: 0, count: 0 }, claimed: 0, receivable: 0, waiting: 0 };
+  var pays = allPayments_();
+  var byOrder = {};
+  pays.forEach(function (p) {
+    (byOrder[p.orderNo] = byOrder[p.orderNo] || []).push(p);
+    if (p.status !== 'confirmed') return;
+    var k = monthKeyOf_(p.confirmedAt || p.at);
+    if (k === monthKey) { money.month.sum += p.amount; money.month.count++; }
+    if (k === prevKey) { money.prev.sum += p.amount; money.prev.count++; }
+  });
+  var orderMap = {};
   orders.forEach(function (o) {
+    orderMap[o.orderNo] = o;
     if (o.status === 'draft') { c.drafts++; return; }
+    var ps = byOrder[o.orderNo] || [];
+    var t = payTotals_(ps);
     var row = null;
-    var getRow = function () { return row || (row = adminRow_(o)); };
+    var getRow = function () { return row || (row = adminRow_(o, ps)); };
     if (o.status === 'quote_requested') { c.quote++; quotes.push(getRow()); }
-    if (o.status === 'pending_payment') c.unpaid++;
+    if (o.status === 'pending_payment') { c.unpaid++; waiting.push(getRow()); money.waiting += t.due; }
     if (o.status === 'needs_materials') c.materials++;
-    if (['received', 'checking', 'preparing', 'in_progress'].indexOf(o.status) >= 0) {
-      c.working++;
-      queue.push(getRow());
-      if (o.eta && ymd_(o.eta) < today) c.overdue++;
-      if (o.eta && ymd_(o.eta) === today) c.dueToday++;
-    }
+    if (['received', 'checking', 'preparing', 'in_progress'].indexOf(o.status) >= 0) { c.working++; queue.push(getRow()); }
     if (o.status === 'review') { c.review++; queue.push(getRow()); }
     if (o.status === 'revision') { c.revision++; queue.push(getRow()); }
-    if (o.status === 'delivered' && o.deliveredAt && daysBetween_(o.deliveredAt, now_()) <= 30) c.delivered30++;
-  });
-  rows_('payments').forEach(function (r, i) {
-    var p = paymentFromRow_(r, i + 2);
-    if (p.status === 'claimed') {
-      var o = findOrder_(p.orderNo);
-      if (o) { var v = adminRow_(o); v.paymentId = p.id; v.claimAmount = p.amount; v.claimMethod = p.method; v.claimRef = p.ref; v.claimAt = iso_(p.at); v.claimKind = p.kind; claims.push(v); }
+    if (DUE_STATUSES.indexOf(o.status) >= 0 && o.eta) {
+      var e = ymd_(o.eta);
+      if (e < today) { c.overdue++; due.push(getRow()); } else if (e === today) { c.dueToday++; due.push(getRow()); }
     }
-    if (p.status === 'confirmed' && p.confirmedAt && Utilities.formatDate(p.confirmedAt, TZ, 'yyyy-MM') === monthKey) { revenue += p.amount; revenueCount++; }
+    if (o.status === 'delivered' && o.deliveredAt && daysBetween_(o.deliveredAt, now) <= 30) c.delivered30++;
+    if (o.status !== 'cancelled') money.claimed += t.claimed;
+    if (PAST_PAY_STATUSES.indexOf(o.status) >= 0) money.receivable += t.due;
+    var issue = ledgerIssue_(o, t);
+    if (issue) { var v = getRow(); v.issue = issue; issues.push(v); }
+  });
+  pays.forEach(function (p) {
+    if (p.status !== 'claimed') return;
+    var o = orderMap[p.orderNo];
+    if (!o || o.status === 'cancelled') return;
+    var v = adminRow_(o, byOrder[p.orderNo]);
+    v.paymentId = p.id; v.claimAmount = p.amount; v.claimMethod = p.method; v.claimRef = p.ref; v.claimAt = iso_(p.at); v.claimKind = p.kind; v.claimMemo = p.memo;
+    claims.push(v);
   });
   c.payment = claims.length;
+  c.issues = issues.length;
   queue.sort(function (a, b) { return (a.priority === b.priority ? 0 : a.priority ? -1 : 1) || String(a.eta || '9').localeCompare(String(b.eta || '9')); });
+  due.sort(function (a, b) { return String(a.eta).localeCompare(String(b.eta)); });
   var unread = [];
-  rows_('messages').forEach(function (r) { if (String(r[2]) === 'customer' && String(r[5]) !== 'Y') unread.push({ orderNo: String(r[0]), at: iso_(r[1]), type: String(r[3]), text: String(r[4]).slice(0, 200) }); });
-  recent = orders.filter(function (o) { return o.status !== 'draft'; }).slice(-12).reverse().map(adminRow_);
-  return { counts: c, queue: queue, claims: claims, quotes: quotes, unread: unread.slice(-30).reverse(), recent: recent, revenue: { month: revenue, count: revenueCount, monthKey: monthKey }, mailQuota: safeQuota_(), today: today };
+  rows_('messages').forEach(function (r) { if (String(r[2]) === 'customer' && String(r[5]) !== 'Y') unread.push({ orderNo: String(r[0]), at: iso_(r[1]), type: String(r[3]), text: String(r[4]).slice(0, 200), name: (orderMap[String(r[0])] || {}).name || '' }); });
+  recent = orders.filter(function (o) { return o.status !== 'draft'; }).slice(-12).reverse().map(function (o) { return adminRow_(o, byOrder[o.orderNo] || []); });
+  return {
+    counts: c, queue: queue, claims: claims, quotes: quotes, due: due, issues: issues, waiting: waiting.reverse(), unread: unread.slice(-30).reverse(), recent: recent,
+    money: money, revenue: { month: money.month.sum, count: money.month.count, monthKey: monthKey }, mailQuota: safeQuota_(), today: today,
+  };
+}
+
+// 결제 장부(2026-12-01): 결제 기록 한 줄씩(받음·확인 필요·결제 대기·취소)과 주문별 합계.
+// month='yyyy-MM'이면 받은 결제는 받은 날, 나머지는 기록된 날이 그 달인 것만. 비우면 전체
+function api_adminLedger(req) {
+  requireAdmin_(req);
+  var month = /^\d{4}-\d{2}$/.test(String(req.month || '')) ? String(req.month) : '';
+  var orders = {};
+  allOrders_().forEach(function (o) { orders[o.orderNo] = o; });
+  var pays = allPayments_();
+  var byOrder = {};
+  pays.forEach(function (p) { (byOrder[p.orderNo] = byOrder[p.orderNo] || []).push(p); });
+  var keyOf = function (p) { return monthKeyOf_(p.status === 'confirmed' ? (p.confirmedAt || p.at) : p.at); };
+  var months = {};
+  months[monthKeyOf_(now_())] = { key: monthKeyOf_(now_()), sum: 0, count: 0 };
+  pays.forEach(function (p) {
+    if (p.status !== 'confirmed') return;
+    var k = keyOf(p);
+    if (!k) return;
+    months[k] = months[k] || { key: k, sum: 0, count: 0 };
+    months[k].sum += p.amount;
+    months[k].count++;
+  });
+  var picked = pays.filter(function (p) { return !month || keyOf(p) === month; });
+  var totals = { received: 0, receivedCount: 0, claimed: 0, due: 0, cancelled: 0 };
+  var entries = picked.map(function (p) {
+    var o = orders[p.orderNo] || {};
+    if (p.status === 'confirmed') { totals.received += p.amount; totals.receivedCount++; }
+    else if (p.status === 'claimed') totals.claimed += p.amount;
+    else if (p.status === 'requested' && o.status !== 'cancelled') totals.due += p.amount;
+    else if (p.status === 'cancelled') totals.cancelled += p.amount;
+    return {
+      id: p.id, orderNo: p.orderNo, name: o.name || '', productName: o.productName || '', orderStatus: o.status || '', orderStatusLabel: STATUS[o.status] || o.status || '',
+      kind: p.kind, amount: p.amount, method: p.method, status: p.status, ref: p.ref, memo: p.memo, at: iso_(p.at), confirmedAt: iso_(p.confirmedAt),
+    };
+  }).reverse();
+  var seen = {};
+  picked.forEach(function (p) { seen[p.orderNo] = true; });
+  var list = Object.keys(seen).map(function (no) {
+    var o = orders[no];
+    if (!o) return null;
+    var v = adminRow_(o, byOrder[no]);
+    v.issue = ledgerIssue_(o, payTotals_(byOrder[no]));
+    return v;
+  }).filter(Boolean).sort(function (a, b) { return String(b.createdAt).localeCompare(String(a.createdAt)); });
+  var all = 0;
+  Object.keys(months).forEach(function (k) { all += months[k].sum; });
+  return { month: month, entries: entries, orders: list, totals: totals, allReceived: all, months: Object.keys(months).sort().reverse().slice(0, 12).map(function (k) { return months[k]; }) };
 }
 
 function safeQuota_() { try { return MailApp.getRemainingDailyQuota(); } catch (e) { return null; } }
@@ -130,12 +231,13 @@ function api_adminUpdateStatus(req) {
   var prev = o.status;
   o.status = status;
   if (req.eta) { var d = toDate_(req.eta + 'T18:00:00+09:00'); if (d) o.eta = d; }
-  if (status === 'delivered' && !o.deliveredAt) o.deliveredAt = now_();
+  // 결과물을 메일·메신저로 따로 보낸 주문(2026-12-01): 보낸 날을 적어 전달 완료로만 표시하고 고객 메일은 보내지 않을 수 있다
+  if (status === 'delivered' && (!o.deliveredAt || req.date)) o.deliveredAt = payDate_(req.date) || o.deliveredAt || now_();
   saveOrder_(o);
   addHistory_(o.orderNo, status, msg || defaultStatusMessage_(status, o), 'admin', str_(req.internal, 1500));
   if (status === 'delivered') {
     markMessagesDone_(o.orderNo);
-    mailCustomer_(o, 'delivered');
+    if (req.notify !== false) mailCustomer_(o, 'delivered');
   } else if (req.notify !== false && settingBool_('notifyStatusMail') && prev !== status) {
     mailCustomer_(o, 'status', { message: msg || defaultStatusMessage_(status, o) });
   }
@@ -149,7 +251,7 @@ function defaultStatusMessage_(status, o) {
     case 'preparing': return '연구 설계를 확정하고 작업을 준비하고 있습니다.';
     case 'in_progress': return '작성·분석을 진행하고 있습니다.' + (o.eta ? ' 예상 전달일은 ' + korDate_(o.eta) + '입니다.' : '');
     case 'review': return '결과물을 검토하고 있습니다. 검토가 끝나면 바로 전달드립니다.';
-    case 'delivered': return '결과물이 전달되었습니다. 주문 페이지에서 내려받으실 수 있습니다.';
+    case 'delivered': return filesFor_(o.orderNo).some(function (f) { return f.kind === 'result'; }) ? '결과물이 전달되었습니다. 주문 페이지에서 내려받으실 수 있습니다.' : '결과물을 전달했습니다.';
     case 'revision': return '수정 요청을 반영하고 있습니다.';
     case 'completed': return '주문이 완료되었습니다. 이용해 주셔서 감사합니다.';
     case 'cancelled': return '주문이 취소되었습니다.';
@@ -272,15 +374,141 @@ function api_adminChangeAmount(req) {
   return { order: orderView_(o, { admin: true }) };
 }
 
+// 결제 확인(2026-12-01 바꿈): 요청한 금액이 아니라 실제로 받은 금액을 기록한다.
+// 견적을 30만 원으로 바꾼 직후 '결제 확인'을 누르자 고객이 낸 29,000원이 아니라 30만 원이 받은 돈으로 잡힌 일이 있었다.
+// amount(받은 금액)가 요청보다 적으면 남은 금액은 결제 대기로 남기고(rest: 'keep'), rest: 'drop'이면 주문 금액을 받은 만큼으로 낮춘다.
+// date(받은 날, yyyy-MM-dd)를 적으면 그날 받은 것으로 장부에 남는다
 function api_adminConfirmPayment(req) {
   var o = adminOrder_(req);
-  var p = paymentsFor_(o.orderNo).filter(function (x) { return (req.paymentId ? x.id === req.paymentId : true) && (x.status === 'claimed' || x.status === 'requested'); })[0];
+  var open = paymentsFor_(o.orderNo).filter(function (x) { return x.status === 'claimed' || x.status === 'requested'; });
+  var p = req.paymentId ? open.filter(function (x) { return x.id === String(req.paymentId); })[0] : (open.filter(function (x) { return x.status === 'claimed'; })[0] || open[0]);
   if (!p) throw appError_('no_payment', '확인할 결제가 없습니다.');
-  if (req.amount && Number(req.amount) !== p.amount) { p.amount = Math.round(Number(req.amount)); }
+  var asked = p.amount;
+  var hasAmount = req.amount !== undefined && req.amount !== null && req.amount !== '';
+  var got = hasAmount ? Math.round(Number(req.amount)) : asked;
+  if (!(got > 0)) throw appError_('invalid', '실제로 받은 금액을 적어 주세요.');
+  if (got > 50000000) throw appError_('invalid', '받은 금액을 다시 확인해 주세요.');
+  var at = payDate_(req.date);
+  var note = '';
+  if (got !== asked) {
+    p.amount = got;
+    note = ' / 요청 ' + won(asked) + ' 중 ' + won(got) + ' 받음';
+    var rest = asked - got;
+    if (rest > 0 && req.rest === 'drop') {
+      setOrderTotal_(o, Math.max(0, (o.amount || 0) - rest));
+      note += '(남은 ' + won(rest) + '은 받지 않기로 함)';
+    } else if (rest > 0) {
+      addPayment_({ orderNo: o.orderNo, kind: p.kind, amount: rest, status: 'requested', memo: '남은 금액(' + won(asked) + ' 중 ' + won(got) + ' 받음)' });
+    }
+  }
   var wasStarted = ['received', 'checking', 'preparing', 'in_progress', 'review', 'needs_materials'].indexOf(o.status) >= 0;
-  confirmPayment_(o, p, str_(req.method, 10) || p.method || 'skkc', str_(req.memo, 200) || '관리자 결제 확인');
+  confirmPayment_(o, p, str_(req.method, 10) || p.method || 'skkc', (str_(req.memo, 200) || '관리자 결제 확인') + note, at);
   if (wasStarted) { var fresh = findOrder_(o.orderNo); if (fresh.payStatus === 'paid') mailCustomer_(fresh, 'paid'); }
   return { order: orderView_(findOrder_(o.orderNo), { admin: true }) };
+}
+
+// 받은 날 'yyyy-MM-dd'(또는 ISO 시각) → 그날 정오(한국 시각). 미래 날짜·잘못된 값이면 null(지금으로 기록)
+function payDate_(v) {
+  v = str_(v, 40);
+  if (!v) return null;
+  var d = /^\d{4}-\d{2}-\d{2}$/.test(v) ? toDate_(v + 'T12:00:00+09:00') : toDate_(v);
+  if (!d || d.getTime() > now_().getTime() + 86400000) return null;
+  return d;
+}
+
+// 주문 금액(받기로 한 금액)만 고친다(고객 메일 없음). 금액 줄이 하나면 그 줄을, 여러 줄이면 차액을 '금액 정정' 줄로 맞춘다.
+// 고객 화면의 '금액이 바뀐 이유'에는 싣지 않는다(정정 이유는 내부 기록)
+function setOrderTotal_(o, total) {
+  total = Math.max(0, Math.round(Number(total) || 0));
+  var data = orderData_(o);
+  var q = data.quote || {};
+  var lines = (q.lines || []).filter(function (l) { return l.code !== 'ADJUST'; });
+  var sum = lines.reduce(function (a, l) { return a + (Number(l.amount) || 0); }, 0);
+  if (lines.length === 1) { lines[0].qty = 1; lines[0].unitPrice = total; lines[0].amount = total; }
+  else if (sum !== total) lines.push({ code: 'ADJUST', name: '금액 정정', qty: 1, unitPrice: total - sum, amount: total - sum, note: '' });
+  q.lines = lines;
+  q.total = total;
+  data.quote = q;
+  setOrderData_(o, data);
+  o.amount = total;
+}
+
+var PAY_LABEL = { requested: '결제 대기', claimed: '확인 필요', confirmed: '받음', cancelled: '취소', refunded: '환불' };
+
+// 결제 장부 정정(2026-12-01): 잘못 누른 결제 확인, 실제와 다른 금액, 장부에 없는 결제를 바로잡는다.
+// 고객에게 메일을 보내지 않고 주문 단계도 바꾸지 않는다. 고친 내용은 결제 메모와 진행 기록(내부 메모)에 남는다.
+// op: received(받음으로) · pending(결제 대기로) · void(받지 않음, 요청 취소) · amount(금액) · add(받은 결제 추가) · total(주문 금액) · recalc(다시 계산)
+var LEDGER_OPS = ['received', 'pending', 'void', 'amount', 'add', 'total', 'recalc'];
+function fixLedger_(o, req) {
+  var op = str_(req.op, 12);
+  if (LEDGER_OPS.indexOf(op) < 0) throw appError_('invalid', '알 수 없는 정정입니다.');
+  var why = str_(req.note, 300) || (op === 'recalc' ? '장부대로 다시 계산' : '');
+  if (!why) throw appError_('invalid', '고치는 이유를 적어 주세요. 고객에게는 보이지 않고 기록으로만 남아요.');
+  var amt = Math.round(Number(req.amount || 0));
+  var at = payDate_(req.date);
+  var p = null;
+  if (op !== 'add' && op !== 'total' && op !== 'recalc') {
+    p = paymentsFor_(o.orderNo).filter(function (x) { return x.id === String(req.paymentId || ''); })[0];
+    if (!p) throw appError_('not_found', '결제 기록을 찾을 수 없습니다.');
+  }
+  if ((op === 'amount' || op === 'add') && !(amt > 0)) throw appError_('invalid', '금액을 적어 주세요.');
+  if (amt > 50000000) throw appError_('invalid', '금액을 다시 확인해 주세요.');
+  var line = '';
+  switch (op) {
+    case 'received':
+      if (p.status === 'confirmed') throw appError_('invalid', '이미 받은 것으로 기록된 결제입니다.');
+      if (amt > 0) p.amount = amt;
+      p.status = 'confirmed';
+      p.confirmedAt = at || now_();
+      p.method = str_(req.method, 10) || p.method || 'skkc';
+      line = '받음으로 기록 ' + won(p.amount);
+      break;
+    case 'pending':
+      if (p.status === 'requested') throw appError_('invalid', '이미 결제 대기인 결제입니다.');
+      line = PAY_LABEL[p.status] + ' → 결제 대기 ' + won(p.amount);
+      p.status = 'requested';
+      p.confirmedAt = '';
+      break;
+    case 'void':
+      if (p.status === 'cancelled') throw appError_('invalid', '이미 취소된 결제입니다.');
+      line = PAY_LABEL[p.status] + ' → 받지 않음(취소) ' + won(p.amount);
+      p.status = 'cancelled';
+      p.confirmedAt = '';
+      break;
+    case 'amount':
+      if (p.status === 'cancelled') throw appError_('invalid', '취소된 결제는 금액을 고칠 수 없습니다. 먼저 되살려 주세요.');
+      line = '금액 ' + won(p.amount) + ' → ' + won(amt);
+      p.amount = amt;
+      break;
+    case 'add':
+      addPayment_({ orderNo: o.orderNo, kind: req.kind === 'extra' ? 'extra' : 'main', amount: amt, method: str_(req.method, 10) || 'skkc', status: 'confirmed', ref: str_(req.ref, 60), memo: '직접 기록: ' + why, confirmedAt: at || now_() });
+      line = '받은 결제 직접 기록 ' + won(amt);
+      break;
+    case 'total':
+      if (!(amt >= 0) || req.amount === undefined || req.amount === null || req.amount === '') throw appError_('invalid', '주문 금액을 적어 주세요.');
+      line = '주문 금액 ' + won(o.amount || 0) + ' → ' + won(amt);
+      setOrderTotal_(o, amt);
+      break;
+    case 'recalc':
+      line = '받은 금액을 장부대로 다시 계산';
+      break;
+    default:
+      throw appError_('invalid', '알 수 없는 정정입니다.');
+  }
+  if (p) {
+    p.memo = (p.memo ? p.memo + ' / ' : '') + '정정 ' + Utilities.formatDate(now_(), TZ, 'M/d') + ': ' + line + ' · ' + why;
+    updatePayment_(p);
+  }
+  recalcPay_(o);
+  saveOrder_(o);
+  addHistory_(o.orderNo, '', '', 'admin', '결제 장부 정정: ' + line + ' · ' + why);
+  log_('ledger_fix', o.orderNo + ' ' + line);
+  return findOrder_(o.orderNo);
+}
+
+function api_adminFixPayment(req) {
+  var o = adminOrder_(req);
+  return { order: orderView_(fixLedger_(o, req), { admin: true }) };
 }
 
 function api_adminRejectClaim(req) {

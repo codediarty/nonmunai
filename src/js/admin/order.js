@@ -1,5 +1,6 @@
 // 운영자 주문 상세: 다음 할 일, 작업지시문, 파일, 기록, 결제·상태 처리
-import { aapi, esc, won, toast, fmtAt, etaChip, pill, METHOD_LABEL, STATUS_LABEL, copyText, confirmBox, busy, authLost } from './core.js';
+import { aapi, esc, won, toast, fmtAt, etaChip, pill, METHOD_LABEL, STATUS_LABEL, copyText, confirmBox, busy, authLost, daysLeft } from './core.js';
+import { KIND_LABEL, payChip, ledgerOf, ledgerIssueText, confirmReceived, fixPayment, addReceived, setTotal, markSent, changeEta } from './pay.js';
 import { workBrief, aiPrompts, customerTemplates, designOf } from './brief.js';
 import { designReportHtml } from '../ui/report.js';
 import { orderFacts, factsTable, orderTitle, isSimulation } from '../app/order-view.js';
@@ -12,7 +13,6 @@ import { unitLink } from '../app/pay-plan.js';
 
 const SLOT = { manuscript: '기존 원고', materials: '참고 자료', toc: '목차', format: '양식', feedback: '피드백', questionnaire: '설문지', proposal: '연구계획서', data: '데이터', prevResult: '기존 분석', codebook: '변수 설명', other: '기타', result: '결과물' };
 const STATUS_FLOW = ['quote_requested', 'pending_payment', 'payment_review', 'received', 'checking', 'needs_materials', 'preparing', 'in_progress', 'review', 'delivered', 'revision', 'completed', 'cancelled'];
-const PAY_ST = { requested: '결제 대기', claimed: '확인 필요', confirmed: '확인됨', refunded: '환불', cancelled: '취소' };
 
 export async function renderOrder(root, orderNo, go) {
   root.innerHTML = '<div class="ad-loading"><span class="spin spin-dark"></span> 주문을 불러오는 중입니다</div>';
@@ -48,6 +48,9 @@ function bindAmount(box, input, paidOf, unit = null) {
   sync();
 }
 
+// 받침이 있으면 '은', 없으면 '는'
+const eunNeun = (w) => { const c = String(w).trim().slice(-1).charCodeAt(0); return c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28 ? '은' : '는'; };
+
 // 금액 창 이름: 견적 요청이면 '견적 보내기', 결제 전이면 '결제 금액 바꾸기', 결제 후면 '추가 결제 요청'
 function amountAct(o) {
   if (o.status === 'quote_requested') return { quote: true, button: '견적 보내기', title: '견적 보내기', ok: '견적 보내기' };
@@ -75,6 +78,18 @@ class AdminOrder {
     } catch (e) { toast(e.message, { error: true, ms: 6000 }); busy(btn, false); return null; }
   }
 
+  // 창(pay.js)을 띄워 처리: 취소하면 아무것도 하지 않고, 처리하면 받은 주문으로 다시 그린다
+  async runWith(btn, fn, msg) {
+    busy(btn, true);
+    try {
+      const r = await fn();
+      if (!r) { busy(btn, false); return; }
+      if (r.order) this.o = r.order; else { await this.reload(); toast(msg); return; }
+      this.render();
+      toast(msg);
+    } catch (e) { toast(e.message, { error: true, ms: 6000 }); busy(btn, false); }
+  }
+
   render() {
     const o = this.o;
     const sim = isSimulation(o);
@@ -83,7 +98,7 @@ class AdminOrder {
 <div class="ad-crumb"><a href="#">오늘의 작업</a> / <a href="#orders">주문</a> / ${esc(o.orderNo)}</div>
 <div class="ad-ohead"><div class="oh-main"><p class="oh-no">${esc(o.orderNo)} · ${esc(o.serviceLabel)} · ${fmtAt(o.createdAt)} 접수${o.paidAt ? ` · ${fmtAt(o.paidAt)} 결제` : ''}</p><h1>${esc(orderTitle(o))}</h1><p class="muted">${esc(o.productName)}${o.summary ? ` · ${esc(o.summary)}` : ''}</p>
 <div class="oh-tags">${pill(o.status, o.statusLabel)}${o.status !== 'delivered' && o.status !== 'completed' && o.status !== 'cancelled' ? etaChip(o.eta) : ''}${(o.input && o.input.addons && o.input.addons.priority) ? '<span class="badge badge-amber">우선 처리</span>' : ''}${sim ? '<span class="sim-mark">가상 데이터</span>' : ''}${o.workStartedAt ? `<span class="badge badge-green">착수 ${fmtAt(o.workStartedAt)}</span>` : (['received', 'checking', 'preparing', 'in_progress', 'needs_materials'].includes(o.status) ? '<span class="badge">착수 전</span>' : '')}${claimed.length ? '<span class="badge badge-pen">결제 확인 필요</span>' : ''}${o.deletedState ? `<span class="badge">자료 삭제됨</span>` : ''}</div></div>
-<div class="oh-money"><span>주문 금액</span><b class="num">${won(o.amount)}</b><small>결제 ${won(o.paidAmount || 0)}${o.amountDue ? ` · 미결제 ${won(o.amountDue)}` : ''}</small></div></div>
+${this.moneyHead()}</div>
 ${this.nextHtml()}
 <div class="ad-ogrid">
 <div class="ad-omain">
@@ -106,7 +121,11 @@ ${this.statusCard()}
     const claimed = (o.paymentsAll || []).filter((p) => p.status === 'claimed');
     const lastCustomer = [...(o.messagesAll || [])].reverse().find((m) => m.from === 'customer' && !m.done);
     const items = [];
-    if (claimed.length) items.push(`<div class="nx nx-pay"><b>결제 확인</b><span>${claimed.map((p) => `${METHOD_LABEL[p.method] || p.method} ${won(p.amount)}${p.ref ? ` (${esc(p.ref)})` : ''}`).join(', ')}</span><div><button class="btn btn-primary btn-xs" data-act="confirm" data-pay="${esc(claimed[0].id)}">결제 확인</button><button class="btn btn-ghost btn-xs" data-act="reject" data-pay="${esc(claimed[0].id)}">내역 없음</button></div></div>`);
+    if (claimed.length) items.push(`<div class="nx nx-pay"><b>결제 확인</b><span>고객이 결제했다고 알렸어요: ${claimed.map((p) => `${METHOD_LABEL[p.method] || p.method} ${won(p.amount)}${p.ref ? ` (${esc(p.ref)})` : ''}`).join(', ')}. 아임웹 주문 내역이나 통장에서 실제로 받은 금액을 확인해 주세요.</span><div><button class="btn btn-primary btn-xs" data-act="confirm" data-pay="${esc(claimed[0].id)}">받음 확인</button><button class="btn btn-ghost btn-xs" data-act="reject" data-pay="${esc(claimed[0].id)}">내역 없음</button></div></div>`);
+    const issue = ledgerIssueText(o);
+    if (issue) items.push(`<div class="nx nx-pay"><b>장부 확인</b><span>${esc(issue)}</span><div><button class="btn btn-soft btn-xs" data-act="toPay">결제 기록 보기</button></div></div>`);
+    const left = o.eta && ['received', 'checking', 'preparing', 'in_progress', 'needs_materials', 'review', 'revision'].includes(o.status) ? daysLeft(o.eta) : null;
+    if (left !== null && left <= 0) items.push(`<div class="nx nx-pay"><b>${left < 0 ? '예정일 지남' : '오늘 전달'}</b><span>예상 전달일 ${esc(o.eta)}${left < 0 ? `(${-left}일 지남)` : '(오늘)'}이에요. 결과물을 이미 메일이나 메신저로 보냈다면 '따로 보냄'으로 전달 완료 표시만 하고, 아니면 예정일을 고객과 맞춰 바꿔 주세요.</span><div><button class="btn btn-soft btn-xs" data-act="sent">따로 보냄</button><button class="btn btn-ghost btn-xs" data-act="eta">예정일 바꾸기</button></div></div>`);
     if (o.status === 'quote_requested') items.push(`<div class="nx"><b>견적 확정</b><span>${esc((o.quote && o.quote.quoteReasons || [])[0] || '조건을 확인해 금액을 정해 주세요.')}</span><div><button class="btn btn-primary btn-xs" data-act="quote">견적 보내기</button></div></div>`);
     if (['received', 'checking', 'preparing', 'in_progress'].includes(o.status)) {
       items.push(`<div class="nx"><b>작업</b><span>${o.workStartedAt ? '작업지시문을 보며 결과물을 만들고 올려 주세요.' : '작업지시문을 복사해 시작하세요. 착수를 기록해 두면 작업 개시(청약철회 제한)의 근거로 남습니다.'}</span><div><button class="btn btn-dark btn-xs" data-act="copyBrief">지시문 복사</button>${o.workStartedAt ? '' : '<button class="btn btn-ghost btn-xs" data-act="started">착수 기록</button>'}<button class="btn btn-soft btn-xs" data-act="pickResult">결과물 올리기</button><button class="btn btn-ghost btn-xs" data-act="materials">자료 요청</button></div></div>`);
@@ -170,15 +189,32 @@ ${(o.messagesAll || []).length ? `<ul class="msg-list ad-msglist">${o.messagesAl
 </dl></div>`;
   }
 
+  // 헤더 금액(2026-12-01): 주문 금액과 장부 기준 받은 돈·남은 돈
+  moneyHead() {
+    const t = ledgerOf(this.o);
+    const bits = [`받음 ${won(t.paid)}`];
+    if (t.claimed) bits.push(`<b class="pen-t">확인 필요 ${won(t.claimed)}</b>`);
+    if (t.due) bits.push(`결제 대기 ${won(t.due)}`);
+    if (t.balance && !t.due && !t.claimed && !['pending_payment', 'quote_requested', 'cancelled'].includes(this.o.status)) bits.push(`<b class="pen-t">남은 돈 ${won(t.balance)}</b>`);
+    if (t.over) bits.push(`<b class="pen-t">${won(t.over)} 더 받음</b>`);
+    return `<div class="oh-money"><span>주문 금액</span><b class="num">${won(t.amount)}</b><small>${bits.join(' · ')}</small></div>`;
+  }
+
+  // 금액·결제(2026-12-01 바꿈): 결제 기록마다 상태와 '받음 확인'·'고치기', 받은 결제 직접 기록, 주문 금액 고치기.
+  // '결제 금액 바꾸기/추가 결제 요청'은 고객에게 안내 메일이 가고, 나머지는 장부만 고친다
   paymentCard() {
     const o = this.o;
     const q = o.quote || {};
-    return `<div class="ad-card"><h2>금액·결제</h2>
+    const t = ledgerOf(o);
+    const pays = (o.paymentsAll || []).slice().sort((a, b) => String(b.at).localeCompare(String(a.at)));
+    return `<div class="ad-card" id="payCard"><h2>금액·결제</h2>
 <ul class="pl">${(q.lines || []).map((l) => `<li><span>${esc(l.name)}${l.note ? `<small>${esc(l.note)}</small>` : ''}</span><b class="num">${l.pending ? '견적' : won(l.amount)}</b></li>`).join('')}</ul>
-<div class="pl-total"><span>합계</span><b class="num">${won(o.amount)}</b></div>
-${(o.paymentsAll || []).length ? `<ul class="ad-pays">${o.paymentsAll.map((p) => `<li><span><b>${p.kind === 'extra' ? '추가' : '본 결제'}</b> ${won(p.amount)}<small>${esc(METHOD_LABEL[p.method] || p.method || '')}${p.ref ? ` · ${esc(p.ref)}` : ''} · ${fmtAt(p.confirmedAt || p.at)}</small></span><em class="ps ps-${esc(p.status)}">${esc(PAY_ST[p.status] || p.status)}</em>${['claimed', 'requested'].includes(p.status) ? `<button class="btn btn-ghost btn-xs" data-act="confirm" data-pay="${esc(p.id)}">확인 처리</button>` : ''}</li>`).join('')}</ul>` : ''}
-<div class="ad-btnrow"><button class="btn btn-dark btn-xs" data-act="quote">${amountAct(o).button}</button></div>
-${((o.quote && o.quote.changes) || []).length ? `<p class="hint am-last">마지막 변경 ${fmtAt(o.quote.changes.slice(-1)[0].at)} · ${esc(o.quote.changes.slice(-1)[0].reason.slice(0, 60))}</p>` : ''}</div>`;
+<div class="pl-total"><span>주문 금액</span><b class="num">${won(o.amount)}</b></div>
+<dl class="py-sum"><div><dt>받은 돈</dt><dd class="num">${won(t.paid)}</dd></div>${t.claimed ? `<div class="is-warn"><dt>확인 필요</dt><dd class="num">${won(t.claimed)}</dd></div>` : ''}${t.due ? `<div><dt>결제 대기</dt><dd class="num">${won(t.due)}</dd></div>` : ''}${t.over ? `<div class="is-warn"><dt>더 받음</dt><dd class="num">${won(t.over)}</dd></div>` : ''}</dl>
+${pays.length ? `<h3 class="ad-h3">결제 기록</h3><ul class="ad-pays">${pays.map((p) => `<li class="py-${esc(p.status)}"><span><b>${esc(KIND_LABEL[p.kind] || p.kind)}</b> <span class="num">${won(p.amount)}</span><small>${p.status === 'confirmed' ? `받은 날 ${fmtAt(p.confirmedAt || p.at, { time: false })}` : `${fmtAt(p.at)} 기록`}${p.method ? ` · ${esc(METHOD_LABEL[p.method] || p.method)}` : ''}${p.ref ? ` · ${esc(p.ref)}` : ''}</small>${p.memoAll ? `<small class="py-memo" title="${esc(p.memoAll)}">${esc(p.memoAll)}</small>` : ''}</span>${payChip(p.status)}<span class="py-act">${['claimed', 'requested'].includes(p.status) ? `<button class="btn ${p.status === 'claimed' ? 'btn-primary' : 'btn-ghost'} btn-xs" data-act="confirm" data-pay="${esc(p.id)}">받음 확인</button>` : ''}<button class="btn btn-ghost btn-xs" data-act="fixpay" data-pay="${esc(p.id)}">고치기</button></span></li>`).join('')}</ul>` : '<p class="ad-none small">아직 결제 기록이 없어요.</p>'}
+<div class="ad-btnrow"><button class="btn btn-dark btn-xs" data-act="quote">${amountAct(o).button}</button><button class="btn btn-ghost btn-xs" data-act="addpay">받은 결제 기록</button><button class="btn btn-ghost btn-xs" data-act="total">주문 금액 고치기</button></div>
+<p class="hint">'${amountAct(o).button}'${eunNeun(amountAct(o).button)} 고객에게 안내 메일이 가요. '받은 결제 기록'·'주문 금액 고치기'·'고치기'는 장부만 바꿔요.</p>
+${((o.quote && o.quote.changes) || []).length ? `<p class="hint am-last">마지막 금액 안내 ${fmtAt(o.quote.changes.slice(-1)[0].at)} · ${esc(o.quote.changes.slice(-1)[0].reason.slice(0, 60))}</p>` : ''}</div>`;
   }
 
   statusCard() {
@@ -217,7 +253,9 @@ ${((o.quote && o.quote.changes) || []).length ? `<p class="hint am-last">마지�
           const r = computeQuote(cfg.catalog, { service: 'paper', paper: { typeId: p.typeId, task: 'edit', pages: p.pages, editLevel: x.level } });
           const lv = editLevelOfCode(r.mainCode);
           if (!lv || lv.id !== x.level || r.quoteRequired) return null;
-          // 결제 후에는 이미 낸 금액을 빼고 10만 원 단위로 올려서 추가로 받고, 결제 전에는 그 작업까지 들어간 금액으로 바꾼다
+          // 결제 후에는 이미 낸 금액을 빼고 10만 원 단위로 올려서 추가로 받고, 결제 전에는 그 작업까지 들어간 금액으로 바꾼다.
+          // 이미 그 단계 금액 이상을 받았으면 추가 작업 단추를 내지 않는다(2026-12-01)
+          if (paid && r.total - paid <= 0) return null;
           return { ...x, amount: paid ? ceil(r.total - paid) : r.total, days: r.days };
         }).filter(Boolean);
       } catch { extras = []; }
@@ -336,10 +374,19 @@ ${extraBtns}
       }
       case 'confirm': {
         const p = (o.paymentsAll || []).find((x) => x.id === b.dataset.pay);
-        const v = await confirmBox({ title: '결제 확인', html: `<p>${p ? `${p.kind === 'extra' ? '추가 결제' : '본 결제'} <b>${won(p.amount)}</b>` : '결제'}를 확인 처리합니다.</p><div class="row-2"><div class="field"><label class="label" for="cfAmt">확인 금액</label><input class="input" id="cfAmt" name="amount" type="number" value="${p ? p.amount : ''}"></div><div class="field"><label class="label" for="cfM">결제 수단</label><select class="select" id="cfM" name="method">${['skkc', 'bank', 'toss'].map((m) => `<option value="${m}"${p && p.method === m ? ' selected' : ''}>${METHOD_LABEL[m]}</option>`).join('')}</select></div></div>`, ok: '결제 확인' });
-        if (v) this.run(b, 'adminConfirmPayment', { paymentId: b.dataset.pay, amount: Number(v.amount) || undefined, method: v.method }, '결제를 확인했습니다.');
+        if (p) await this.runWith(b, () => confirmReceived(o.orderNo, p), '받은 금액을 기록했습니다.');
         break;
       }
+      case 'fixpay': {
+        const p = (o.paymentsAll || []).find((x) => x.id === b.dataset.pay);
+        if (p) await this.runWith(b, () => fixPayment(o.orderNo, p), '결제 기록을 고쳤습니다.');
+        break;
+      }
+      case 'addpay': await this.runWith(b, () => addReceived(o.orderNo), '받은 결제를 기록했습니다.'); break;
+      case 'total': await this.runWith(b, () => setTotal(o), '주문 금액을 고쳤습니다.'); break;
+      case 'sent': await this.runWith(b, () => markSent(o), '전달 완료로 표시했습니다.'); break;
+      case 'eta': await this.runWith(b, () => changeEta(o), '예정일을 바꿨습니다.'); break;
+      case 'toPay': { const el = r.querySelector('#payCard'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); break; }
       case 'reject': {
         const v = await confirmBox({ title: '결제 내역 없음', html: '<div class="field"><label class="label" for="rj">고객 안내</label><textarea class="textarea" id="rj" name="message" rows="3">결제 내역을 확인하지 못했습니다. 결제하신 이름과 시각을 메시지로 알려 주시면 다시 확인하겠습니다.</textarea></div>', ok: '안내 보내기', danger: true });
         if (v) this.run(b, 'adminRejectClaim', { paymentId: b.dataset.pay, message: v.message }, '고객에게 안내했습니다.');

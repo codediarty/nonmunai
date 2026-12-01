@@ -47,6 +47,7 @@ const TITLES = {
   41: '한 화면 논문 주문(관심 주제만, 제목 확정 없음)과 성균관컨설팅 결제 바로 연결',
   42: '첨삭은 한 가지 금액, 더 드는 작업은 운영자가 금액·이유를 보내고(결제 전 금액 바꾸기·결제 후 추가 결제), 요금 결제(맞춤 견적 10만~100만 원)로 바로 결제',
   43: '설문조사·통계분석도 한 화면 주문(단계·조회 비밀번호 없이), 기본 금액에 없는 일은 안내만, 상품 둘 이상인 결제는 1,000원 단위 상품 하나로',
+  44: '관리자 결제 장부: 실제 받은 금액으로 결제 확인, 잘못 잡힌 결제 정정, 따로 보낸 주문 전달 완료, 받은 날 기준 돈 요약, 비밀번호 8자',
   37: '실제 응답자 개인정보 비식별화 안내', 38: '제출·게재·유의성 보장 문구 없음', 39: '파일 보관 만료 및 접근 통제 테스트', 40: '관리자 가격 변경 시 신규 주문 가격 반영, 기존 주문 가격 유지',
 };
 // 같은 항목을 서버·계산 쪽에서 나눠 확인하는 기존 단위·API 테스트(node tools/test/run-all.mjs)
@@ -59,6 +60,7 @@ const BACKEND = {
   39: 'backend: 자동 정리(미제출 3일·미결제 30일·보관 90일), 수정 요청 30일', 40: 'pricing·backend: 가격표 변경은 새 견적에만 반영',
   42: 'pricing: 첨삭 세 단계 금액·납기, editscope: 요청에서 필요한 단계 읽기, payplan: 맞춤 견적 상품 묶기, backend: 금액 바꾸기 메일·결제 연결표·결제 완료 알림',
   43: 'statextras: 요청에서 매개·조절·구조방정식 읽기, payplan: 1,000원 단위 상품 수량',
+  44: 'backend: 받은 금액 확인·남은 금액, 장부 정정(받지 않음·받음·주문 금액), 대시보드 돈 요약·장부 확인, 따로 보낸 주문, 비밀번호 8자·초기화',
 };
 const results = [];
 const pageErrors = [];
@@ -1733,8 +1735,8 @@ async function tests() {
     await withCtx({ admin: true }, async (ap) => {
       await ap.goto(`${BASE}/admin/#`);
       await ap.waitForSelector('.ad-tiles');
-      await waitText(ap, '.ad-msgs', x.orderNo);
-      has(await text(ap, `.ad-msgs a[href="#order=${x.orderNo}"]`), '삭제 요청', '대시보드 새 메시지');
+      await waitText(ap, '.ad-todo .td-msg', x.orderNo);
+      has(await text(ap, `.ad-todo .td-msg:has(a[href="#order=${x.orderNo}"])`), '삭제 요청', '대시보드 지금 할 일의 새 메시지');
       await ap.goto(`${BASE}/admin/#order=${x.orderNo}`);
       await ap.waitForSelector('[data-act="purge"]');
       await ap.click('[data-act="purge"]');
@@ -2584,6 +2586,116 @@ h.getElementById('pay').addEventListener('click', function () { setTimeout(funct
       has(await text(ap, '.modal [data-pay-hint]'), '1,000원 단위 결제', '결제 상품 안내(1,000원 단위 상품)');
       await ap.click('.modal [data-x]');
     });
+  }));
+  /* ---------------------------------------------------------------- 44: 결제 장부(2026-12-01) */
+  const editIn = () => paperIn({ typeId: 'bachelor', task: 'edit', paper: { pages: 20, editScope: '원고 전체' } });
+  await check(44, '결제 확인: 고객이 알린 금액보다 적게 받았으면 받은 금액만 기록되고 남은 금액은 결제 대기로 남음', async () => {
+    const x = await makeOrder({ input: editIn(), files: [{ slot: 'manuscript', ...docx('E2E_장부_부분.docx') }] });
+    await api('claimPayment', { orderNo: x.orderNo, token: x.token, method: 'bank', payerName: '김장부' });
+    await withCtx({ admin: true }, async (ap) => {
+      await ap.goto(`${BASE}/admin/#`);
+      const row = `.td-pay:has(a[href="#order=${x.orderNo}"])`;
+      await ap.waitForSelector(row);
+      has(await text(ap, row), '29,000원', '결제 확인 줄 금액');
+      await ap.click(`${row} [data-td="confirm"]`);
+      await ap.waitForSelector('.modal #pyA');
+      eq(await ap.inputValue('.modal #pyA'), '29000', '고객이 알린 금액이 채워짐');
+      await ap.fill('.modal #pyA', '20000');
+      await waitText(ap, '.modal [data-rest-t]', '남은 9,000원');
+      await ap.click('.modal [data-ok]');
+      await toast(ap, '받은 금액을 기록했습니다.');
+      await ap.waitForSelector('.ad-money');
+      eq(await ap.locator(row).count(), 0, '결제 확인 줄이 빠짐');
+    });
+    const o = await adminOrder(x.orderNo);
+    eq([o.paidAmount, o.amountDue, o.payStatus], [20000, 9000, 'partial'], '받은 돈·남은 결제');
+    ok(o.paymentsAll.some((p) => p.status === 'requested' && p.amount === 9000), '남은 금액 결제 대기');
+  });
+  await check(44, '장부 정정: 견적을 30만 원으로 바꾼 직후 누른 결제 확인으로 잡힌 30만 원을 받지 않음으로, 취소된 29,000원을 받음으로, 주문 금액을 29,000원으로 고치면 고객 화면도 29,000원 결제', async () => {
+    const x = await makeOrder({ input: editIn(), files: [{ slot: 'manuscript', ...docx('E2E_장부_정정.docx') }] });
+    await adminApi('adminSetQuote', { orderNo: x.orderNo, total: 300000, message: '결제는 30만원으로 부탁드립니다.' });
+    await adminApi('adminConfirmPayment', { orderNo: x.orderNo });
+    await withCtx({ admin: true }, async (ap) => {
+      await ap.goto(`${BASE}/admin/#order=${x.orderNo}`);
+      await ap.waitForSelector('#payCard');
+      has(await text(ap, '.oh-money'), '300,000원', '잘못 잡힌 금액(재현)');
+      await ap.locator('#payCard .ad-pays li', { hasText: '300,000원' }).locator('[data-act="fixpay"]').click();
+      await ap.waitForSelector('.modal .py-ops');
+      await ap.check('.modal input[name="op"][value="void"]');
+      await ap.click('.modal [data-ok]');
+      await toast(ap, '고치는 이유를 적어 주세요');
+      await ap.fill('.modal #pyN', '견적 직후 결제 확인을 잘못 누름(E2E)');
+      await ap.click('.modal [data-ok]');
+      await toast(ap, '결제 기록을 고쳤습니다.');
+      await ap.locator('#payCard .ad-pays li', { hasText: '29,000원' }).locator('[data-act="fixpay"]').click();
+      await ap.waitForSelector('.modal .py-ops');
+      eq(await ap.$eval('.modal input[name="op"]:checked', (e) => e.value), 'received', '취소된 결제의 첫 선택');
+      eq(await ap.inputValue('.modal #pyA'), '29000', '금액');
+      await ap.fill('.modal #pyN', '아임웹에서 29,000원 확인(E2E)');
+      await ap.click('.modal [data-ok]');
+      await toast(ap, '결제 기록을 고쳤습니다.');
+      await ap.click('#payCard [data-act="total"]');
+      await ap.waitForSelector('.modal #pyA');
+      await ap.fill('.modal #pyA', '29000');
+      await ap.fill('.modal #pyN', '30만 원 견적은 결제되지 않음(E2E)');
+      await ap.click('.modal [data-ok]');
+      await toast(ap, '주문 금액을 고쳤습니다.');
+      await waitText(ap, '.oh-money', '받음 29,000원');
+      eq((await text(ap, '.oh-money b')).trim(), '29,000원', '헤더 주문 금액');
+      await ap.click('[data-tab="log"]');
+      await waitText(ap, '.ad-hist', '결제 장부 정정');
+    });
+    const o = await getOrder(x);
+    eq([o.amount, o.paidAmount, o.amountDue, o.status], [29000, 29000, 0, 'in_progress'], '고객 화면 금액·단계');
+    eq(o.payments.map((p) => [p.amount, p.status]), [[29000, 'confirmed']], '고객 화면 결제(취소는 안 보임)');
+    ok(!o.timeline.some((h) => /정정/.test(h.message)), '정정 기록은 고객에게 안 보임');
+  });
+  await check(44, "따로 보낸 주문: 대시보드 '오늘 전달' 줄에서 '따로 보냄'을 누르면 고객 메일 없이 전달 완료로 바뀌고 줄이 빠짐", async () => {
+    const x = await paidOrder({ input: paperIn({ title: 'E2E 따로 보낸 주문' }) });
+    const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' });
+    await adminApi('adminSetEta', { orderNo: x.orderNo, eta: today });
+    await withCtx({ admin: true }, async (ap) => {
+      await ap.goto(`${BASE}/admin/#`);
+      const row = `.td-today:has(a[href="#order=${x.orderNo}"])`;
+      await ap.waitForSelector(row);
+      await ap.click(`${row} [data-td="sent"]`);
+      await ap.waitForSelector('.modal [name="how"]');
+      eq(await ap.isChecked('.modal [name="notify"]'), false, '고객 메일은 기본으로 보내지 않음');
+      await ap.fill('.modal [name="how"]', '메일로 보냄(E2E)');
+      await ap.click('.modal [data-ok]');
+      await toast(ap, '전달 완료로 표시했습니다.');
+      await ap.waitForSelector('.ad-money');
+      eq(await ap.locator(row).count(), 0, '오늘 전달 줄이 빠짐');
+    });
+    const o = await adminOrder(x.orderNo);
+    eq(o.status, 'delivered', '단계');
+    ok(o.timeline.some((h) => h.message === '결과물을 전달했습니다.'), '고객 화면 안내');
+    ok(o.historyAll.some((h) => /따로 전달함: 메일로 보냄/.test(h.internal)), '내부 기록');
+  });
+  await check(44, '결제 장부 화면: 달마다 받은 돈, 결제 기록·주문별 보기, CSV 내려받기', async () => withCtx({ admin: true }, async (ap) => {
+    await ap.goto(`${BASE}/admin/#ledger`);
+    await ap.waitForSelector('.lg-sum');
+    has(await text(ap, '.lg-months'), '전체', '달 고르기');
+    has(await text(ap, '.ad-nav'), '결제 장부', '메뉴');
+    ok(await ap.locator('.lg-table tbody tr').count() > 0, '결제 기록 줄');
+    const dl = await downloadVia(ap, '[data-act="csv"]');
+    ok(/결제장부/.test(dl.name), `CSV 이름: ${dl.name}`);
+    has(dl.bytes.toString('utf8'), '주문번호', 'CSV 머리줄');
+    await ap.click('.lg-view a:has-text("주문별")');
+    await ap.waitForSelector('.lg-table tfoot');
+    has(await text(ap, '.lg-table thead'), '받은 돈', '주문별 열');
+  }));
+  await check(44, '설정: 새 비밀번호는 8자부터, 두 칸이 다르면 막음', async () => withCtx({ admin: true }, async (ap) => {
+    await ap.goto(`${BASE}/admin/#settings`);
+    await ap.waitForSelector('#pwNew');
+    has(await text(ap, 'label[for="pwNew"]'), '8자 이상', '안내');
+    await ap.fill('#pwCur', 'x');
+    await ap.fill('#pwNew', '1234567'); await ap.fill('#pwNew2', '1234567');
+    await ap.click('#pwSave');
+    await toast(ap, '8자 이상');
+    await ap.fill('#pwNew', '12345678'); await ap.fill('#pwNew2', '12345679');
+    await ap.click('#pwSave');
+    await toast(ap, '두 칸이 서로 달라요');
   }));
 }
 

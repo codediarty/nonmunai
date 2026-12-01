@@ -32,6 +32,8 @@ var ROUTES = {
   adminRequestExtra: api_adminRequestExtra,
   adminChangeAmount: api_adminChangeAmount,
   adminConfirmPayment: api_adminConfirmPayment,
+  adminFixPayment: api_adminFixPayment,
+  adminLedger: api_adminLedger,
   adminRejectClaim: api_adminRejectClaim,
   adminUploadResult: api_adminUploadResult,
   adminSyncResults: api_adminSyncResults,

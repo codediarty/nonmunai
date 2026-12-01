@@ -62,7 +62,7 @@ export async function renderSettings(root) {
   const byKey = Object.fromEntries(r.settings.map((s) => [s.key, s]));
   root.innerHTML = `<div class="ad-page ad-settings"><div class="ad-head"><div><h1>설정</h1><p class="muted">서버 v${esc(r.version)} · <a href="${esc(r.spreadsheetUrl)}" target="_blank" rel="noopener">운영 시트</a> · <a href="${esc(r.folderUrl)}" target="_blank" rel="noopener">자료 폴더</a></p></div><div class="ad-head-act"><button class="btn btn-ghost btn-sm" type="button" id="testNotify">알림 테스트</button><button class="btn btn-primary btn-sm" type="button" id="saveAll">설정 저장</button></div></div>
 <div class="ad-set-grid">${GROUPS.map((g) => `<section class="ad-card"><h2>${esc(g.title)}</h2>${g.keys.filter((k) => byKey[k]).map((k) => fieldHtml(byKey[k])).join('')}${g.title === '결제 연결' ? `<div class="field"><label class="label" for="tossSecret">토스페이먼츠 시크릿 키 <small>${r.secrets.tossSecretKey ? '저장되어 있음' : '없음'}</small></label><input class="input" id="tossSecret" type="password" autocomplete="off" placeholder="${r.secrets.tossSecretKey ? '바꿀 때만 입력' : 'test_gsk_ 또는 live_gsk_로 시작'}">${r.secrets.tossSecretKey ? '<label class="check"><input type="checkbox" id="tossClear"><span>저장된 키 지우기</span></label>' : ''}<p class="hint">시크릿 키는 서버(스크립트 속성)에만 저장되고 화면이나 시트에는 보이지 않습니다.</p></div>` : ''}</section>`).join('')}
-<section class="ad-card"><h2>관리자 비밀번호</h2><div class="field"><label class="label" for="pwCur">현재 비밀번호</label><input class="input" id="pwCur" type="password" autocomplete="current-password"></div><div class="field"><label class="label" for="pwNew">새 비밀번호 <small>10자 이상</small></label><input class="input" id="pwNew" type="password" autocomplete="new-password"></div><button class="btn btn-dark btn-sm" type="button" id="pwSave">비밀번호 바꾸기</button></section>
+<section class="ad-card"><h2>관리자 비밀번호</h2><div class="field"><label class="label" for="pwCur">현재 비밀번호</label><input class="input" id="pwCur" type="password" autocomplete="current-password"></div><div class="field"><label class="label" for="pwNew">새 비밀번호 <small>8자 이상, 숫자 8자리도 돼요</small></label><input class="input" id="pwNew" type="password" autocomplete="new-password" minlength="8"></div><div class="field"><label class="label" for="pwNew2">새 비밀번호 한 번 더</label><input class="input" id="pwNew2" type="password" autocomplete="new-password" minlength="8"></div><p class="hint">로그인은 15분에 8번까지만 시도할 수 있어요. 잊었을 때는 운영 가이드의 '관리자 비밀번호 초기화'대로 하면 운영자 메일로 임시 비밀번호가 와요.</p><button class="btn btn-dark btn-sm" type="button" id="pwSave">비밀번호 바꾸기</button></section>
 <section class="ad-card"><h2>서버 정보</h2><dl class="ad-kv"><div><dt>웹 앱 주소</dt><dd class="ad-break">${esc(r.webAppUrl || '-')}</dd></div><div><dt>서버 버전</dt><dd>${esc(r.version)}</dd></div></dl><p class="hint">사이트 주소(siteUrl)는 고객 메일 속 주문 링크에 쓰입니다. 도메인을 바꾸면 함께 바꿔 주세요.</p></section>
 </div></div>`;
 
@@ -105,14 +105,15 @@ export async function renderSettings(root) {
   root.querySelector('#pwSave').addEventListener('click', async (e) => {
     const cur = root.querySelector('#pwCur').value;
     const next = root.querySelector('#pwNew').value;
-    if (next.length < 10) { toast('새 비밀번호는 10자 이상으로 정해 주세요.', { error: true }); return; }
+    if (next.length < 8) { toast('새 비밀번호는 8자 이상으로 정해 주세요.', { error: true }); return; }
+    if (next !== root.querySelector('#pwNew2').value) { toast('새 비밀번호 두 칸이 서로 달라요.', { error: true }); return; }
     busy(e.currentTarget, true);
     try {
       const res = await aapi('adminChangePassword', { current: cur, next });
       const { auth } = await import('./core.js');
       auth.set(res.adminToken);
       toast('비밀번호를 바꿨습니다. 다른 기기의 로그인은 풀립니다.');
-      root.querySelector('#pwCur').value = ''; root.querySelector('#pwNew').value = '';
+      root.querySelector('#pwCur').value = ''; root.querySelector('#pwNew').value = ''; root.querySelector('#pwNew2').value = '';
     } catch (ex) { toast(ex.message, { error: true }); }
     busy(e.currentTarget, false);
   });

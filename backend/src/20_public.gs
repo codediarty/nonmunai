@@ -734,16 +734,39 @@ function startWork_(o, message, opts) {
   mailCustomer_(o, 'started', { claimed: !!opts.claimed });
 }
 
-function confirmPayment_(o, p, method, memo) {
+// 결제 장부(결제 시트)로 받은 금액·결제 상태를 다시 계산한다(2026-12-01).
+// 주문 시트의 결제금액·결제상태·결제일시는 이 계산으로만 정한다. 따로 더하고 빼면 결제를 정정할 때 장부와 어긋난다
+function payTotals_(pays) {
+  var t = { paid: 0, claimed: 0, due: 0, count: 0, firstAt: null, lastAt: null };
+  (pays || []).forEach(function (p) {
+    if (p.status === 'confirmed') {
+      t.paid += p.amount;
+      t.count++;
+      var at = p.confirmedAt || p.at;
+      if (at && (!t.firstAt || at < t.firstAt)) t.firstAt = at;
+      if (at && (!t.lastAt || at > t.lastAt)) t.lastAt = at;
+    } else if (p.status === 'claimed') t.claimed += p.amount;
+    else if (p.status === 'requested') t.due += p.amount;
+  });
+  return t;
+}
+function recalcPay_(o, pays) {
+  var t = payTotals_(pays || paymentsFor_(o.orderNo));
+  o.paidAmount = t.paid;
+  o.paidAt = t.paid > 0 ? (t.firstAt || o.paidAt || now_()) : '';
+  if (t.paid > 0) o.payStatus = t.due + t.claimed > 0 || t.paid < (o.amount || 0) ? 'partial' : 'paid';
+  else o.payStatus = t.claimed > 0 ? 'claimed' : o.payStatus === 'quote' ? 'quote' : 'unpaid';
+  return t;
+}
+
+// at: 실제로 받은 날(관리자가 적은 날짜). 없으면 지금
+function confirmPayment_(o, p, method, memo, at) {
   p.status = 'confirmed';
   p.method = method || p.method;
-  p.confirmedAt = now_();
+  p.confirmedAt = at || now_();
   if (memo) p.memo = (p.memo ? p.memo + ' / ' : '') + memo;
   updatePayment_(p);
-  o.paidAmount = (o.paidAmount || 0) + p.amount;
-  o.paidAt = o.paidAt || now_();
-  var stillDue = paymentsFor_(o.orderNo).some(function (x) { return x.status === 'requested' || x.status === 'claimed'; });
-  o.payStatus = stillDue ? 'partial' : 'paid';
+  recalcPay_(o);
   if (p.kind === 'main' && ['pending_payment', 'payment_review', 'quote_requested'].indexOf(o.status) >= 0) {
     startWork_(o, '결제가 확인되었습니다.');
   } else {

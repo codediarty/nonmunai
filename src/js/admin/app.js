@@ -4,8 +4,10 @@ import { api, apiReady } from '../app/api.js';
 import { renderDashboard, renderList } from './dashboard.js';
 import { renderOrder } from './order.js';
 import { renderSettings, renderCatalog } from './settings.js';
+import { renderLedger } from './ledger.js';
 
-const NAV = [['#', '오늘의 작업'], ['#orders', '주문'], ['#catalog', '가격표'], ['#settings', '설정']];
+// 휴대전화에서는 짧은 이름(세 번째 값)으로 보인다
+const NAV = [['#', '오늘의 작업', '오늘'], ['#orders', '주문', '주문'], ['#ledger', '결제 장부', '장부'], ['#catalog', '가격표', '가격'], ['#settings', '설정', '설정']];
 
 export function startAdmin(root) {
   if (location.pathname.replace(/\/+$/, '').endsWith('/admin/settings') && !location.hash) history.replaceState(null, '', location.pathname + '#settings');
@@ -21,7 +23,7 @@ function headerNav(active) {
   const slot = document.getElementById('adminHeaderSlot');
   if (!slot) return;
   if (!auth.get()) { slot.innerHTML = ''; return; }
-  slot.innerHTML = `<nav class="ad-nav" aria-label="운영 메뉴">${NAV.map(([h, t]) => `<a href="${h}"${active === h ? ' aria-current="page"' : ''}>${t}</a>`).join('')}</nav><button class="btn btn-ghost btn-xs" type="button" id="adLogout">로그아웃</button>`;
+  slot.innerHTML = `<nav class="ad-nav" aria-label="운영 메뉴">${NAV.map(([h, t, sh]) => `<a href="${h}" aria-label="${t}"${active === h ? ' aria-current="page"' : ''}><span class="nv-l">${t}</span><span class="nv-s" aria-hidden="true">${sh}</span></a>`).join('')}</nav><button class="btn btn-ghost btn-xs" type="button" id="adLogout">로그아웃</button>`;
   slot.querySelector('#adLogout').addEventListener('click', () => { auth.clear(); login(document.getElementById('admin')); });
 }
 
@@ -32,6 +34,7 @@ function route(root) {
   const m = h.match(/^#order=([A-Za-z0-9-]+)/);
   if (m) { headerNav('#orders'); renderOrder(root, m[1].toUpperCase(), go); return; }
   if (h.startsWith('#orders')) { headerNav('#orders'); renderList(root, new URLSearchParams(h.split('?')[1] || ''), go); return; }
+  if (h.startsWith('#ledger')) { headerNav('#ledger'); renderLedger(root, new URLSearchParams(h.split('?')[1] || ''), go); return; }
   if (h.startsWith('#settings')) { headerNav('#settings'); renderSettings(root); return; }
   if (h.startsWith('#catalog')) { headerNav('#catalog'); renderCatalog(root); return; }
   headerNav('#');

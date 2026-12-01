@@ -84,7 +84,10 @@ export function confirmBox({ title, html, ok = '확인', danger = false, wide = 
     back.querySelector('[data-x]').addEventListener('click', () => close(null));
     back.querySelector('[data-ok]').addEventListener('click', () => {
       const vals = {};
-      back.querySelectorAll('[name]').forEach((el) => { vals[el.name] = el.type === 'checkbox' ? el.checked : el.value; });
+      back.querySelectorAll('[name]').forEach((el) => {
+        if (el.type === 'radio') { if (el.checked) vals[el.name] = el.value; return; }
+        vals[el.name] = el.type === 'checkbox' ? el.checked : el.value;
+      });
       const err = validate ? validate(vals) : '';
       if (err) { toast(err, { error: true }); return; }
       close(vals);

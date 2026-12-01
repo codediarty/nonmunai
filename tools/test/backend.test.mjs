@@ -334,10 +334,22 @@ t('관리자: 로그인 실패 제한, 토큰 없으면 거부, 비밀번호 변
   const token = x.login();
   x.ok('adminDashboard', { adminToken: token });
   x.fail('adminChangePassword', { adminToken: token, current: x.setup.password, next: 'short' }, 'invalid');
-  const ch = x.ok('adminChangePassword', { adminToken: token, current: x.setup.password, next: 'new-password-2026' });
+  x.fail('adminChangePassword', { adminToken: token, current: x.setup.password, next: '1234567' }, 'invalid');
+  // 8자리면 숫자만으로도 됨(2026-12-01)
+  const ch = x.ok('adminChangePassword', { adminToken: token, current: x.setup.password, next: '20261201' });
   x.fail('adminDashboard', { adminToken: token }, 'admin_required');
   x.ok('adminDashboard', { adminToken: ch.adminToken });
-  x.ok('adminLogin', { password: 'new-password-2026' });
+  x.ok('adminLogin', { password: '20261201' });
+  // 잊었을 때: 편집기에서 resetAdminPassword를 실행하면 새 임시 비밀번호가 운영자 메일로 가고 이전 비밀번호·로그인은 풀림
+  const before = x.env.state.mails.length;
+  x.env.call('resetAdminPassword');
+  const m = x.env.state.mails.slice(before).find((mm) => /관리자 임시 비밀번호/.test(mm.subject));
+  assert.ok(m, '임시 비밀번호 메일 없음');
+  const temp = (m.htmlBody.match(/>([a-z2-9]{4}-[a-z2-9]{4}-[a-z2-9]{4})</) || [])[1];
+  assert.ok(temp, '메일에 임시 비밀번호 없음');
+  x.fail('adminLogin', { password: '20261201' }, 'login_failed');
+  x.fail('adminDashboard', { adminToken: ch.adminToken }, 'admin_required');
+  x.ok('adminLogin', { password: temp });
 });
 
 t('관리자 설정 저장: 공개 설정에 반영, 비밀 키는 공개되지 않음', () => {
@@ -739,4 +751,129 @@ t('운영 가격표에 첨삭 단계 상품 추가(syncCatalogText): 기본 교�
   const now = paperOrder(x, { task: 'edit', typeId: 'bachelor', extra: { pages: 20, editLevel: 'complete' } });
   assert.equal(now.quote.total, 300000);
   assert.equal(now.quote.quoteRequired, false);
+});
+
+/* ------------------------------------------------------------------ 결제 장부(2026-12-01) */
+t('결제 장부 정정: 견적을 30만 원으로 바꾼 직후 누른 결제 확인을 바로잡아 실제 받은 29,000원만 남김(고객 메일·단계 변화 없음)', () => {
+  const x = makeEnv({ now: '2026-11-26T18:49:00+09:00' });
+  const r = editOrder(x, { level: 'basic' });
+  let token = x.login();
+  x.ok('adminSetQuote', { adminToken: token, orderNo: r.orderNo, total: 300000, eta: '2026-12-01', message: '결제는 30만원으로 부탁드립니다.' });
+  const wrong = x.ok('adminConfirmPayment', { adminToken: token, orderNo: r.orderNo }).order;
+  assert.equal(wrong.paidAmount, 300000, '금액 없이 누르면 요청 금액이 받은 돈으로 잡힘(재현)');
+  const p300 = wrong.paymentsAll.find((p) => p.amount === 300000);
+  const p29 = wrong.paymentsAll.find((p) => p.amount === 29000);
+  assert.equal(p29.status, 'cancelled');
+  x.env.clock.set(new Date('2026-12-01T08:40:00+09:00'));
+  token = x.login();
+  const mails = x.env.state.mails.length;
+  x.fail('adminFixPayment', { adminToken: token, orderNo: r.orderNo, paymentId: p300.id, op: 'void' }, 'invalid');
+  x.fail('adminFixPayment', { orderNo: r.orderNo, paymentId: p300.id, op: 'void', note: 'x' }, 'admin_required');
+  x.ok('adminFixPayment', { adminToken: token, orderNo: r.orderNo, paymentId: p300.id, op: 'void', note: '30만 원은 받지 않음. 견적 직후 결제 확인을 잘못 누름' });
+  x.fail('adminFixPayment', { adminToken: token, orderNo: r.orderNo, paymentId: p300.id, op: 'void', note: '두 번' }, 'invalid');
+  x.ok('adminFixPayment', { adminToken: token, orderNo: r.orderNo, paymentId: p29.id, op: 'received', date: '2026-11-26T18:55:40+09:00', method: 'skkc', note: '아임웹 주문 내역에서 29,000원 결제 확인' });
+  const fixed = x.ok('adminFixPayment', { adminToken: token, orderNo: r.orderNo, op: 'total', amount: 29000, note: '30만 원 견적은 결제되지 않아 처음 금액으로' }).order;
+  assert.deepEqual([fixed.amount, fixed.paidAmount, fixed.payStatus, fixed.amountDue], [29000, 29000, 'paid', 0]);
+  assert.equal(fixed.quote.total, 29000);
+  assert.deepEqual(fixed.quote.lines.map((l) => l.amount), [29000]);
+  assert.deepEqual(fixed.paymentsAll.map((p) => [p.amount, p.status]).sort(), [[29000, 'confirmed'], [300000, 'cancelled']].sort());
+  assert.equal(fixed.status, 'in_progress', '정정은 단계를 바꾸지 않음');
+  assert.match(fixed.paidAt, /^2026-11-26T18:55:40/);
+  assert.equal(x.env.state.mails.slice(mails).filter((m) => m.to.includes(CONTACT.email)).length, 0, '정정은 고객 메일 없음');
+  assert.ok(fixed.historyAll.some((h) => /결제 장부 정정: 받음 → 받지 않음\(취소\) 300,000원/.test(h.internal)));
+  assert.ok(fixed.paymentsAll.find((p) => p.amount === 300000).memoAll.includes('정정 12/1'));
+  // 고객 화면: 취소된 결제는 보이지 않고 29,000원 결제만, 정정 기록도 보이지 않음
+  const c = x.ok('getOrder', { orderNo: r.orderNo, token: r.token }).order;
+  assert.deepEqual(c.payments.map((p) => [p.amount, p.status]), [[29000, 'confirmed']]);
+  assert.equal(c.amount, 29000);
+  assert.ok(!c.timeline.some((h) => /정정/.test(h.message)));
+  assert.ok(!(c.quote.changes || []).length, '고객 화면 금액 변경 사유에 싣지 않음');
+  // 대시보드·장부: 11월에 받은 돈 29,000원
+  const d = x.ok('adminDashboard', { adminToken: token });
+  assert.deepEqual([d.money.prev.key, d.money.prev.sum, d.money.month.key, d.money.month.sum], ['2026-11', 29000, '2026-12', 0]);
+  assert.equal(d.counts.issues, 0);
+  assert.equal(d.counts.dueToday, 1, '예정일(12/1)은 그대로');
+  const l = x.ok('adminLedger', { adminToken: token, month: '2026-11' });
+  assert.deepEqual([l.totals.received, l.totals.cancelled, l.orders.length], [29000, 300000, 1]);
+  assert.equal(l.orders[0].paidAmount, 29000);
+  assert.ok(l.months.some((m) => m.key === '2026-11' && m.sum === 29000));
+  assert.equal(x.ok('adminLedger', { adminToken: token, month: '2026-12' }).entries.length, 0);
+  assert.equal(x.ok('adminLedger', { adminToken: token }).entries.length, 2);
+  // 되돌리기도 됨: 다시 결제 대기로 → 받을 돈 271,000원(작업 중 주문)
+  const back = x.ok('adminFixPayment', { adminToken: token, orderNo: r.orderNo, paymentId: p300.id, op: 'pending', note: '시험' }).order;
+  assert.equal(back.amountDue, 300000);
+  const d2 = x.ok('adminDashboard', { adminToken: token });
+  assert.equal(d2.money.receivable, 300000);
+  assert.equal(d2.counts.issues, 0);
+  x.ok('adminFixPayment', { adminToken: token, orderNo: r.orderNo, paymentId: p300.id, op: 'void', note: '시험 끝' });
+  // 받은 결제 직접 추가와 금액 정정
+  const add = x.ok('adminFixPayment', { adminToken: token, orderNo: r.orderNo, op: 'add', amount: 10000, kind: 'extra', date: '2026-11-30', note: '통장 입금 추가' }).order;
+  assert.deepEqual([add.paidAmount, add.payStatus], [39000, 'paid']);
+  assert.equal(x.ok('adminDashboard', { adminToken: token }).issues[0].issue.kind, 'over');
+  const pAdd = add.paymentsAll.find((p) => p.amount === 10000);
+  const fixedAmt = x.ok('adminFixPayment', { adminToken: token, orderNo: r.orderNo, paymentId: pAdd.id, op: 'amount', amount: 1000, note: '금액 오기' }).order;
+  assert.equal(fixedAmt.paidAmount, 30000);
+  x.fail('adminFixPayment', { adminToken: token, orderNo: r.orderNo, op: 'nope', note: 'x' }, 'invalid');
+});
+
+t('결제 확인: 실제 받은 금액을 적으면 그만큼만 받은 돈으로, 남은 금액은 결제 대기로 두거나 받지 않기로 하면 주문 금액을 낮춤', () => {
+  const x = makeEnv();
+  const token = x.login();
+  const a = editOrder(x, { level: 'complete' });
+  const pa = x.ok('adminGetOrder', { adminToken: token, orderNo: a.orderNo }).order.paymentsAll[0];
+  assert.equal(pa.amount, 300000);
+  x.fail('adminConfirmPayment', { adminToken: token, orderNo: a.orderNo, paymentId: pa.id, amount: 0 }, 'invalid');
+  const o1 = x.ok('adminConfirmPayment', { adminToken: token, orderNo: a.orderNo, paymentId: pa.id, amount: 29000, date: '2026-11-01' }).order;
+  assert.deepEqual([o1.amount, o1.paidAmount, o1.amountDue, o1.payStatus, o1.status], [300000, 29000, 271000, 'partial', 'in_progress']);
+  assert.match(o1.paymentsAll.find((p) => p.status === 'confirmed').confirmedAt, /^2026-11-01T12:00/);
+  assert.ok(o1.paymentsAll.some((p) => p.status === 'requested' && p.amount === 271000 && /남은 금액/.test(p.memoAll)));
+  const b = editOrder(x, { level: 'complete' });
+  const o2 = x.ok('adminConfirmPayment', { adminToken: token, orderNo: b.orderNo, amount: 29000, rest: 'drop' }).order;
+  assert.deepEqual([o2.amount, o2.paidAmount, o2.amountDue, o2.payStatus], [29000, 29000, 0, 'paid']);
+  assert.equal(o2.quote.total, 29000);
+  x.fail('adminConfirmPayment', { adminToken: token, orderNo: b.orderNo, amount: 1000 }, 'no_payment');
+  // 미래 날짜는 오늘로
+  const c = editOrder(x, { level: 'basic' });
+  const o3 = x.ok('adminConfirmPayment', { adminToken: token, orderNo: c.orderNo, amount: 29000, date: '2027-05-01' }).order;
+  assert.match(o3.paidAt, /^2026-11-02/);
+});
+
+t('오늘의 작업: 결제 확인·오늘 전달·지난 예정일·장부 확인과 돈 요약, 따로 보낸 주문은 고객 메일 없이 전달 완료', () => {
+  const x = makeEnv({ now: '2026-11-24T14:00:00+09:00' });
+  let token = x.login();
+  const a = editOrder(x, { level: 'basic' });
+  x.ok('claimPayment', { orderNo: a.orderNo, token: a.token, method: 'skkc', payerName: '김연구' });
+  x.ok('adminSetEta', { adminToken: token, orderNo: a.orderNo, eta: '2026-11-27' });
+  const b = editOrder(x, { level: 'basic' });
+  x.ok('adminConfirmPayment', { adminToken: token, orderNo: b.orderNo, amount: 29000 });
+  x.ok('adminSetEta', { adminToken: token, orderNo: b.orderNo, eta: '2026-12-01' });
+  const c = editOrder(x, { level: 'basic' });
+  x.ok('adminUpdateStatus', { adminToken: token, orderNo: c.orderNo, status: 'in_progress', notify: false });
+  x.env.clock.set(new Date('2026-12-01T08:30:00+09:00'));
+  token = x.login();
+  const d = x.ok('adminDashboard', { adminToken: token });
+  assert.equal(d.today, '2026-12-01');
+  assert.deepEqual([d.counts.payment, d.claims[0].orderNo, d.claims[0].claimAmount], [1, a.orderNo, 29000]);
+  assert.deepEqual([d.counts.overdue, d.counts.dueToday], [1, 1]);
+  assert.deepEqual(d.due.map((v) => v.orderNo), [a.orderNo, b.orderNo]);
+  assert.deepEqual(d.issues.map((v) => [v.orderNo, v.issue.kind]), [[c.orderNo, 'nopay']]);
+  assert.deepEqual([d.money.prev.sum, d.money.month.sum, d.money.claimed, d.money.receivable], [29000, 0, 29000, 29000]);
+  assert.equal(d.revenue.month, 0);
+  assert.ok(d.queue.length >= 3);
+  // 따로 보낸 주문: 보낸 날을 적고 고객 메일 없이 전달 완료로 표시
+  const n = x.env.state.mails.length;
+  x.ok('adminUpdateStatus', { adminToken: token, orderNo: b.orderNo, status: 'delivered', notify: false, date: '2026-11-30', internal: '메일로 따로 보냄' });
+  assert.equal(x.env.state.mails.slice(n).filter((m) => m.to.includes(CONTACT.email)).length, 0);
+  const ob = x.ok('getOrder', { orderNo: b.orderNo, token: b.token }).order;
+  assert.match(ob.deliveredAt, /^2026-11-30/);
+  assert.ok(ob.timeline.some((h) => h.status === 'delivered' && h.message === '결과물을 전달했습니다.'));
+  const d2 = x.ok('adminDashboard', { adminToken: token });
+  assert.equal(d2.counts.dueToday, 0);
+  assert.equal(d2.counts.delivered30, 1);
+  // 결과물 파일을 올리고 전달하면 예전처럼 내려받기 안내와 메일
+  x.ok('adminUploadResult', { adminToken: token, orderNo: a.orderNo, name: '결과.docx', mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', data: DOCX });
+  const m2 = x.env.state.mails.length;
+  x.ok('adminUpdateStatus', { adminToken: token, orderNo: a.orderNo, status: 'delivered' });
+  assert.ok(x.env.state.mails.slice(m2).some((m) => m.to.includes(CONTACT.email)));
+  assert.ok(x.ok('getOrder', { orderNo: a.orderNo, token: a.token }).order.timeline.some((h) => /내려받으실 수 있습니다/.test(h.message)));
 });

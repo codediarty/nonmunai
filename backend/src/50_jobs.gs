@@ -92,6 +92,23 @@ function setup() {
   } finally { lock.releaseLock(); }
 }
 
+/* 편집기에서 직접 실행: 관리자 비밀번호를 잊었을 때 새 임시 비밀번호를 운영자 메일(설정 operatorEmails)로 보낸다(2026-12-01).
+   다른 기기의 로그인은 모두 풀린다. 받은 비밀번호로 로그인한 뒤 설정에서 원하는 비밀번호(8자 이상)로 바꾼다 */
+function resetAdminPassword() {
+  var password = generatePassword_();
+  var salt = randomString_(12);
+  props_().setProperty('ADMIN_HASH', salt + '$' + hashPassword_(password, salt));
+  props_().setProperty('ADMIN_VERSION', String(Number(prop_('ADMIN_VERSION') || 1) + 1));
+  var to = operatorEmails_();
+  var html = mailLayout_('관리자 임시 비밀번호', '<p>관리자 비밀번호를 새로 만들었습니다. 아래 비밀번호로 로그인한 뒤 설정 메뉴에서 원하는 비밀번호(8자 이상)로 바꿔 주세요.</p>', {
+    card: [['임시 비밀번호', '<span style="font-family:monospace;font-size:16px">' + escHtml_(password) + '</span>']],
+    button: { label: '관리자 화면 열기', url: siteUrl_() + '/admin/' },
+  });
+  MailApp.sendEmail({ to: to.join(','), subject: '[논문AI] 관리자 임시 비밀번호', htmlBody: html, body: htmlToText_(html), name: '논문AI' });
+  log_('admin_password', 'reset (mailed)');
+  return { mailedTo: to.length };
+}
+
 /* 편집기에서 직접 실행: 가격표의 상품명·포함·제외 문구를 기본 가격표에 맞추고, 새로 생긴 기본 상품은 뒤에 더한다
    (이미 있는 상품의 가격, 결제 링크, 사용 여부는 그대로 둠) */
 function syncCatalogText() {
