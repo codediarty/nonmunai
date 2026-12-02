@@ -71,7 +71,8 @@ await esbuild.build({
 
 // 4) 정적 자산
 if (fs.existsSync(path.join(root, 'src/assets/img'))) copyDir(path.join(root, 'src/assets/img'), path.join(out, 'assets/img'));
-for (const f of ['favicon.svg', 'favicon-32.png', 'apple-touch-icon.png', 'favicon.ico']) {
+// 검색 결과 파비콘: 구글은 SVG를 쓰지 않고 48px보다 큰 PNG·ICO를 권하며, 네이버·다음·빙은 /favicon.ico를 먼저 찾는다(tools/favicons.mjs가 만든다)
+for (const f of ['favicon.svg', 'favicon-32.png', 'apple-touch-icon.png', 'favicon.ico', 'favicon-48.png', 'favicon-96.png', 'favicon-192.png']) {
   const p = path.join(root, 'src/assets', f);
   if (fs.existsSync(p)) fs.copyFileSync(p, path.join(out, f));
 }

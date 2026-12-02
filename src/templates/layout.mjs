@@ -177,6 +177,10 @@ ${page.modified ? `<meta property="article:modified_time" content="${page.modifi
 <meta name="theme-color" content="#0F1B3D">
 <meta name="format-detection" content="telephone=no">
 ${verify}
+<link rel="icon" href="${u('/favicon-96.png')}" sizes="96x96" type="image/png">
+<link rel="icon" href="${u('/favicon-192.png')}" sizes="192x192" type="image/png">
+<link rel="icon" href="${u('/favicon-48.png')}" sizes="48x48" type="image/png">
+<link rel="icon" href="${u('/favicon.ico')}" sizes="16x16 32x32 48x48">
 <link rel="icon" href="${u('/favicon.svg')}" type="image/svg+xml">
 <link rel="icon" href="${u('/favicon-32.png')}" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="${u('/apple-touch-icon.png')}">

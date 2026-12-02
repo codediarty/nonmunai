@@ -108,6 +108,8 @@ for (const [size, file] of [[32, 'favicon-32.png'], [180, 'apple-touch-icon.png'
 }
 await browser.close();
 server.close();
+// 검색 결과용 파비콘(favicon.ico, 48·96·192px PNG)도 같은 심볼로 다시 만든다
+await (await import('./favicons.mjs')).makeFavicons();
 // 용량 줄이기: 128색 PNG (파이썬 PIL이 있으면)
 try {
   execSync(`python3 -c "import glob;from PIL import Image\nfor f in glob.glob('${ogDir}/*.png'):\n  Image.open(f).convert('RGB').quantize(colors=128,dither=Image.Dither.NONE).save(f,optimize=True)"`);
