@@ -235,6 +235,15 @@
 .g-head { padding: 36px 0 28px; border-bottom: 1px solid var(--rule-2); margin-bottom: 36px; }
 .g-head .h-1 { margin: 16px 0 14px; }
 .g-meta { display: flex; gap: 14px; flex-wrap: wrap; font-size: 14px; color: var(--muted); }
+.g-meta .g-by { color: var(--muted); text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: 3px; }
+.g-meta .g-by:hover { color: var(--blue); }
+/* 가이드 끝 참고 문헌(APA 7판, 내어쓰기) */
+.prose .g-refs { margin-top: 48px; padding-top: 6px; border-top: 1px solid var(--rule-2); }
+.prose .g-refs h2 { margin-top: 28px; }
+.prose .g-refs-note { font-size: 14.5px; color: var(--muted); }
+.prose .g-refs-list { list-style: none; margin: 0; display: grid; gap: 10px; }
+.prose .g-refs-list li { font-size: 14.5px; line-height: 1.7; color: var(--ink-2); padding-left: 2em; text-indent: -2em; overflow-wrap: anywhere; }
+.prose .g-refs-list a { font-weight: 500; }
 .g-sum { background: var(--paper-2); border: 1px solid var(--rule-2); border-radius: 14px; padding: 20px 24px; margin-bottom: 34px; }
 .g-sum b { display: block; margin-bottom: 8px; font-size: 15px; }
 .g-sum ul { list-style: none; display: grid; gap: 6px; }

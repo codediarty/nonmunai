@@ -5,6 +5,7 @@ description: "조절효과 분석 방법을 위계적 회귀분석과 PROCESS ma
 keywords: ["조절효과 분석", "조절변수", "상호작용 효과", "PROCESS Model 1", "단순기울기"]
 category: "통계분석"
 date: "2026-10-25"
+updated: "2026-12-02"
 service: "/statistics/"
 cta: "상호작용항과 단순기울기 해석이 어렵다면 데이터를 올려 주세요. 조절효과 분석 결과를 APA 표와 해석으로 정리해 드려요."
 summary:
@@ -20,6 +21,10 @@ faq:
     a: "평균중심화는 상호작용항과 원래 변수 사이의 불필요한 다중공선성을 줄이고 주효과 계수를 해석하기 쉽게 만들어 주므로 연속형 변수에서 널리 사용됩니다. 다만 상호작용항의 유의성 검정 결과 자체는 중심화 여부와 관계없이 같습니다."
   - q: "단순기울기 분석은 왜 하나요?"
     a: "상호작용항이 유의하다는 것만으로는 조절변수가 높을 때와 낮을 때 관계가 어떻게 다른지 알 수 없기 때문입니다. 조절변수의 특정 값(예: 평균과 ±1SD)에서 X가 Y에 미치는 조건부 효과를 각각 검정해 해석합니다."
+refs:
+  - "Aiken, L. S., & West, S. G. (1991). *Multiple regression: Testing and interpreting interactions*. SAGE."
+  - "Baron, R. M., & Kenny, D. A. (1986). The moderator–mediator variable distinction in social psychological research: Conceptual, strategic, and statistical considerations. *Journal of Personality and Social Psychology, 51*(6), 1173–1182. https://doi.org/10.1037/0022-3514.51.6.1173"
+  - "Hayes, A. F. (2022). *Introduction to mediation, moderation, and conditional process analysis: A regression-based approach* (3rd ed.). Guilford Press."
 ---
 조절효과 분석은 조절변수(W)의 수준에 따라 독립변수(X)가 종속변수(Y)에 미치는 영향의 크기나 방향이 달라지는지를 검증하는 분석입니다. X와 W를 곱한 상호작용항이 유의하면 조절효과가 있다고 판단하고, 이어서 W의 값별 단순기울기로 조절이 어떤 모양으로 나타나는지 해석합니다. SPSS에서는 위계적 회귀분석이나 PROCESS macro Model 1로 분석할 수 있습니다.
 

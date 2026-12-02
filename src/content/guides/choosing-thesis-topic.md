@@ -5,6 +5,7 @@ description: "논문 주제 선정 방법을 관심 분야 쪼개기, 선행연�
 keywords: ["논문 주제 선정", "논문 주제 추천", "논문 주제 정하는 법", "연구 공백"]
 category: "연구 설계"
 date: "2026-10-15"
+updated: "2026-12-02"
 service: "/thesis-writing/"
 cta: "네 단계로 좁혀 봐도 연구문제가 막막하다면 관심 분야와 전공만 알려 주세요. 연구모형과 목차부터 잡아 드려요."
 summary:
@@ -20,6 +21,10 @@ faq:
     a: "주제 후보를 제안받거나 함께 검토하는 것은 흔한 일이지만, 최종 주제는 연구자 본인이 선행연구와 자료 여건을 확인하고 지도교수와 합의해 정해야 합니다. 본인이 설명하고 방어할 수 없는 주제는 심사 과정에서 어려움을 겪기 쉽습니다."
   - q: "이미 연구가 많은 주제는 피해야 하나요?"
     a: "꼭 그렇지는 않습니다. 연구가 많은 주제라도 대상, 맥락, 매개나 조절 변수, 연구방법을 달리하면 새로운 기여가 생길 수 있고, 이론적 근거를 찾기 쉽다는 장점도 있습니다."
+refs:
+  - "Booth, W. C., Colomb, G. G., Williams, J. M., Bizup, J., & FitzGerald, W. T. (2016). *The craft of research* (4th ed.). University of Chicago Press."
+  - "Creswell, J. W., & Creswell, J. D. (2018). *Research design: Qualitative, quantitative, and mixed methods approaches* (5th ed.). SAGE."
+  - "Sandberg, J., & Alvesson, M. (2011). Ways of constructing research questions: Gap-spotting or problematization? *Organization, 18*(1), 23–44. https://doi.org/10.1177/1350508410372151"
 ---
 논문 주제 선정은 관심 분야에서 출발해 최근 선행연구를 읽으며 연구 공백을 찾고, 그 공백을 검증 가능한 연구문제로 바꾼 뒤 실행 가능성을 점검하는 순서로 진행합니다. 막연한 관심사를 대상, 변수, 맥락의 세 요소로 쪼개 보면 주제가 빠르게 구체화됩니다. 최종 결정 전에는 자료를 실제로 구할 수 있는지와 지도교수가 동의하는지를 반드시 확인해야 합니다.
 

@@ -5,6 +5,7 @@ description: "다중회귀분석 결과표 작성법과 해석 방법을 정리�
 keywords: ["회귀분석 해석", "다중회귀분석", "회귀분석 결과표", "회귀분석 표 작성", "위계적 회귀분석"]
 category: "통계분석"
 date: "2026-10-23"
+updated: "2026-12-02"
 service: "/statistics/"
 cta: "내 데이터로 회귀분석 표를 만들어야 한다면 파일을 올려 주세요. B, β, R², VIF까지 APA 형식 표와 해석으로 드려요."
 summary:
@@ -20,6 +21,9 @@ faq:
     a: "일반적으로 VIF가 10 이상이면 다중공선성이 심각하다고 보고, 더 엄격하게 5 이상을 주의 기준으로 삼기도 합니다. 공차한계는 VIF의 역수이므로 .10 이하이면 같은 문제를 의미합니다."
   - q: "회귀분석 결과표에는 무엇을 넣어야 하나요?"
     a: "독립변수별 B, 표준오차(SE), β, t, p와 함께 모형의 R², 수정된 R², F값과 유의확률을 넣는 것이 일반적입니다. 필요에 따라 VIF를 추가하고, 위계적 회귀분석이라면 단계별 ΔR²를 함께 제시합니다."
+refs:
+  - "American Psychological Association. (2020). *Publication manual of the American Psychological Association* (7th ed.). https://doi.org/10.1037/0000165-000"
+  - "Cohen, J., Cohen, P., West, S. G., & Aiken, L. S. (2003). *Applied multiple regression/correlation analysis for the behavioral sciences* (3rd ed.). Lawrence Erlbaum Associates."
 ---
 회귀분석 결과표에는 독립변수별 비표준화 계수(B), 표준오차(SE), 표준화 계수(β), t값, 유의확률(p)과 모형 전체의 R², 수정된 R², F값을 넣습니다. 회귀분석 해석은 F검정으로 모형이 유의한지 확인하고, R²로 설명력을, 각 독립변수의 B와 p로 영향의 방향과 유의성을, β로 상대적 크기를 읽는 순서로 합니다. 다중공선성(VIF)과 잔차의 독립성(Durbin-Watson)도 함께 점검해 보고합니다.
 

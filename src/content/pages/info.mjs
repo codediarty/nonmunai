@@ -1,4 +1,11 @@
-import { faqBlock, ctaBand, crumbs, priceTable, price, item, statusTimeline, STATUS_STEPS, pageTiers, fullQuote, shortExtra, lineupCards, lineupOptions } from '../../templates/parts.mjs';
+import { faqBlock, ctaBand, crumbs, priceTable, price, item, statusTimeline, STATUS_STEPS, pageTiers, fullQuote, shortExtra, lineupCards, lineupOptions, refList } from '../../templates/parts.mjs';
+
+// 연구윤리 원칙의 근거 지침(2026-12-02 접속 확인)
+const ETHICS_REFS = [
+  '교육부. (2023). *연구윤리 확보를 위한 지침* (교육부훈령 제449호). https://www.law.go.kr/행정규칙/연구윤리확보를위한지침',
+  'COPE Council. (2023). *Authorship and AI tools* [COPE position statement]. Committee on Publication Ethics. https://publicationethics.org/guidance/cope-position/authorship-and-ai-tools',
+  'International Committee of Medical Journal Editors. (n.d.). *Recommendations for the conduct, reporting, editing, and publication of scholarly work in medical journals*. https://www.icmje.org/recommendations/',
+];
 import { esc } from '../../templates/layout.mjs';
 import { won, listPriceFor, PROMO_NAME, QUOTE_AMOUNTS, DEFAULT_CATALOG, computeQuote } from '../../js/core/pricing.js';
 import { FAQ_GROUPS, ALL_FAQ } from '../faq.mjs';
@@ -165,6 +172,14 @@ ${ctaBand(T, { title: '궁금한 점이 풀리셨다면 바로 시작해 보세�
 <aside class="aside-sticky"><div class="keybox"><h3>사업자 정보</h3><ul class="biz-list">
 <li><span>상호</span><b>성균관컨설팅</b></li><li><span>대표</span><b>이채연</b></li><li><span>사업자등록번호</span><b>272-32-01885</b></li><li><span>통신판매업</span><b>제 2026-경기송탄-0622 호</b></li><li><span>연구실</span><b>경기도 수원시 장안구 서부로 2066 성균관대학교 브릿지팩토리</b></li><li><span>이메일</span><b>contact@skkc.co.kr</b></li></ul></div></aside>
 </div></section>
+<section class="sec sec-alt" id="editorial" aria-labelledby="editorial-h"><div class="wrap-narrow prose">
+<h2 id="editorial-h" style="margin-top:0">논문 가이드는 이렇게 만들어요</h2>
+<p><a href="${T.u('/guide/')}">논문 작성 가이드</a>는 논문AI 연구진이 연구방법 교재, 학술 출판 지침, 통계 프로그램 문서를 근거로 정리해요. 기준값이나 절차처럼 출처가 있는 내용은 글 끝 '참고 문헌'에 APA 7판 형식으로 밝히고, DOI가 있는 문헌은 원문 기록과 대조해 확인한 것만 실어요. 논문AI가 고객 원고에 지키는 '실존 문헌만 쓴다'는 원칙을 가이드에도 똑같이 적용해요.</p>
+<ul><li>예시 문장과 표는 구조를 보여 드리기 위한 것이에요. 실제 원고에서는 본인의 자료와 선행연구로 바꿔 써 주세요.</li>
+<li>학교와 학술지마다 규정이 다를 수 있으니, 가이드를 적용하기 전에 소속 기관의 지침을 먼저 확인해 주세요.</li>
+<li>내용을 고치면 글 머리에 수정일을 함께 표시해요.</li>
+<li>틀린 내용을 발견하시면 ${esc(site.brand.email)}로 알려 주세요. 확인해서 고칠게요.</li></ul>
+</div></section>
 ${faqBlock(T, ABOUT_FAQ, { title: '논문AI에 대해 자주 묻는 질문', id: 'about-faq' })}
 ${ctaBand(T, { title: '주제 한 줄로 시작해 보세요', topic: true })}`,
   });
@@ -190,6 +205,14 @@ ${ctaBand(T, { title: '주제 한 줄로 시작해 보세요', topic: true })}`,
 <li>결과물은 연구자의 연구를 돕는 참고 자료라는 점을 알려 드리고, 소속 기관의 연구윤리 규정과 생성형 AI 사용 지침을 확인하시도록 안내해요.</li></ul>
 <h2>연구자께 부탁드리는 것</h2>
 <p>전달받은 결과물은 꼭 직접 읽고 이해한 뒤, 지도교수님과 논의하며 완성해 주세요. 최종 제출물의 작성과 연구윤리 준수 책임은 연구자 본인에게 있어요. 생성형 AI를 활용할 때 지켜야 할 내용은 <a href="/guide/ai-thesis-ethics/">AI로 논문 쓸 때 꼭 알아야 할 연구윤리</a>에 정리해 두었어요.</p>
+<h2>이 원칙이 따르는 지침</h2>
+<p>위 원칙은 국내외 연구윤리 지침이 정한 연구부정행위의 정의와 생성형 AI 사용 원칙을 따라요.</p>
+<div class="table-wrap"><table class="g-table"><thead><tr><th>지침</th><th>논문AI 원칙과 맞닿는 내용</th></tr></thead><tbody>
+<tr><td>교육부 「연구윤리 확보를 위한 지침」</td><td>위조, 변조, 표절, 부당한 저자 표시, 부당한 중복게재를 연구부정행위로 정해요. 문헌과 데이터를 만들거나 고치지 않는 원칙의 기준이에요.</td></tr>
+<tr><td>COPE 'Authorship and AI tools'</td><td>AI 도구는 저자가 될 수 없고, 사용했다면 그 사실과 방법을 밝히며, 내용의 책임은 저자에게 있다고 봐요.</td></tr>
+<tr><td>ICMJE 권고안</td><td>저자의 책임과 AI 활용 사실의 공개, 인용과 출처 표시의 원칙을 정해요.</td></tr>
+</tbody></table></div>
+${refList(ETHICS_REFS, { id: 'ethics-refs', title: '참고한 지침' })}
 </div></section>`,
   });
 

@@ -5,7 +5,7 @@ description: "문헌연구와 체계적 문헌고찰의 차이, PICO 질문 설�
 keywords: ["문헌연구", "체계적 문헌고찰", "PRISMA", "PRISMA 흐름도", "문헌고찰 방법"]
 category: "연구 설계"
 date: "2026-10-27"
-updated: "2026-11-09"
+updated: "2026-12-02"
 service: "/thesis-writing/"
 cta: "문헌을 찾고 고르는 데 시간이 오래 걸린다면, 실존 문헌을 하나하나 대조해 쓰는 논문 작성 지원을 살펴보세요."
 summary:
@@ -21,6 +21,10 @@ faq:
     a: "체계적 문헌고찰 지침들은 일반적으로 문헌 선별과 자료 추출을 두 명 이상의 연구자가 독립적으로 수행하고 불일치를 합의로 해결하도록 권장합니다. 학위논문에서 혼자 진행해야 한다면 일부 문헌을 다른 연구자와 함께 검토하는 등 보완 방법을 마련하고 그 한계를 밝히는 것이 좋습니다."
   - q: "체계적 문헌고찰과 메타분석은 같은 것인가요?"
     a: "같지 않습니다. 체계적 문헌고찰은 문헌을 체계적으로 찾고 평가해 종합하는 연구 전체를 말하고, 메타분석은 그중 여러 연구의 효과크기를 통계적으로 통합하는 분석 방법입니다. 체계적 문헌고찰의 결과를 서술적으로만 종합할 수도 있습니다."
+refs:
+  - "Arksey, H., & O'Malley, L. (2005). Scoping studies: Towards a methodological framework. *International Journal of Social Research Methodology, 8*(1), 19–32. https://doi.org/10.1080/1364557032000119616"
+  - "Grant, M. J., & Booth, A. (2009). A typology of reviews: An analysis of 14 review types and associated methodologies. *Health Information and Libraries Journal, 26*(2), 91–108. https://doi.org/10.1111/j.1471-1842.2009.00848.x"
+  - "Page, M. J., McKenzie, J. E., Bossuyt, P. M., Boutron, I., Hoffmann, T. C., Mulrow, C. D., Shamseer, L., Tetzlaff, J. M., Akl, E. A., Brennan, S. E., Chou, R., Glanville, J., Grimshaw, J. M., Hróbjartsson, A., Lalu, M. M., Li, T., Loder, E. W., Mayo-Wilson, E., McDonald, S., … Moher, D. (2021). The PRISMA 2020 statement: An updated guideline for reporting systematic reviews. *BMJ, 372*, n71. https://doi.org/10.1136/bmj.n71"
 ---
 체계적 문헌고찰은 명확한 연구 질문을 세우고, 미리 정한 검색 전략과 선정·제외 기준에 따라 관련 문헌을 빠짐없이 찾아 질을 평가하고 종합하는 연구 방법입니다. 진행 과정은 PRISMA 2020 지침에 따라 보고하며, 흐름도에는 식별, 선별, 포함 단계별 문헌 수와 제외 사유를 적습니다. 연구자가 고른 문헌을 정리하는 일반적인 문헌연구와 달리, 모든 과정을 다른 연구자가 재현할 수 있게 공개하는 것이 핵심입니다.
 

@@ -5,6 +5,7 @@ description: "논문 표본 수 계산 방법을 G*Power 기준으로 정리했�
 keywords: ["표본 수 계산", "표본 크기", "G*Power", "논문 표본 수", "검정력 분석"]
 category: "설문조사"
 date: "2026-10-20"
+updated: "2026-12-02"
 service: "/tools/sample-size/"
 cta: "분석 방법과 효과크기를 고르면 필요한 표본 수와 모집 인원을 바로 계산해 주는 무료 도구가 있어요. 회원가입 없이 쓸 수 있어요."
 summary:
@@ -20,6 +21,12 @@ faq:
     a: "효과크기 d = 0.50, 양측검정, α = .05, 검정력 .80으로 계산하면 집단당 64명, 전체 128명이 필요합니다. 효과크기를 작게 잡을수록 필요한 표본 수는 크게 늘어납니다."
   - q: "효과크기는 어떻게 정하나요?"
     a: "유사한 선행연구에서 보고한 효과크기를 근거로 정하는 것이 가장 좋고, 근거가 없으면 Cohen이 제시한 중간 효과크기를 관례적으로 사용합니다. 어떤 값을 썼든 그 근거를 연구방법에 함께 적어야 합니다."
+refs:
+  - "Cochran, W. G. (1977). *Sampling techniques* (3rd ed.). Wiley."
+  - "Cohen, J. (1988). *Statistical power analysis for the behavioral sciences* (2nd ed.). Lawrence Erlbaum Associates."
+  - "Cohen, J. (1992). A power primer. *Psychological Bulletin, 112*(1), 155–159. https://doi.org/10.1037/0033-2909.112.1.155"
+  - "Faul, F., Erdfelder, E., Lang, A.-G., & Buchner, A. (2007). G*Power 3: A flexible statistical power analysis program for the social, behavioral, and biomedical sciences. *Behavior Research Methods, 39*(2), 175–191. https://doi.org/10.3758/BF03193146"
+  - "Green, S. B. (1991). How many subjects does it take to do a regression analysis? *Multivariate Behavioral Research, 26*(3), 499–510. https://doi.org/10.1207/s15327906mbr2603_7"
 ---
 논문 표본 수 계산은 사용할 분석 방법, 기대하는 효과크기, 유의수준(α), 검정력(1-β)을 정한 뒤 G\*Power로 진행합니다. 가장 흔한 기본 설정인 중간 효과크기, α = .05, 검정력 .80을 적용하면 예측변수 3개인 다중회귀분석은 77명, 독립표본 t검정은 집단당 64명이 필요합니다. 계산값은 최소 기준이므로 탈락과 불성실 응답을 고려해 여유 있게 모집해야 합니다.
 

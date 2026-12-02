@@ -659,6 +659,11 @@
 .gd3-solo .gd3-hd .h-3 { font-size: clamp(20px, 2.2vw, 24px); }
 .gd3-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .gd3-col .gd3-t a { display: inline; padding: 0; color: inherit; }
+/* 가이드 더 보기: 세 묶음에 없는 가이드를 제목 낱말 칩으로 */
+.gd3-more { margin-top: 26px; }
+.gd3-more ul { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.gd3-more a { display: inline-block; padding: 7px 13px; border: 1px solid var(--rule); border-radius: 999px; font-size: 14px; font-weight: 600; color: var(--ink-2); text-decoration: none !important; line-height: 1.4; }
+.gd3-more a:hover { border-color: var(--blue-line); color: var(--blue); }
 
 @media (max-width: 1180px) {
   .tiers { grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 900px; margin-inline: auto; }

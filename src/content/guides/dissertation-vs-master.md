@@ -5,6 +5,7 @@ description: "박사 논문 작성이 석사 논문과 어떻게 다른지 연�
 keywords: ["박사 논문 작성", "박사학위논문", "박사 논문과 석사 논문의 차이", "박사 논문 심사"]
 category: "논문 작성"
 date: "2026-10-18"
+updated: "2026-12-02"
 service: "/dissertation/"
 cta: "박사 논문은 이론적 기여를 어디에 둘지가 출발점이에요. 연구모형과 장별 집필 계획부터 함께 세울 수 있어요."
 summary:
@@ -20,6 +21,9 @@ faq:
     a: "필수 여부와 기준은 학교와 학과마다 다릅니다. 등재지 게재 편수나 주저자 요건을 학위 청구 자격으로 정해 둔 곳이 많으므로 과정 초기에 확인하는 것이 좋습니다."
   - q: "석사 논문 주제를 박사 논문으로 확장해도 되나요?"
     a: "가능하지만 석사 논문의 결과를 반복하는 데 그치지 않고 새로운 연구문제와 기여를 제시해야 합니다. 이전 논문의 내용을 활용할 때는 출처를 밝히고 자기표절이 되지 않도록 학교 규정을 따라야 합니다."
+refs:
+  - "Booth, W. C., Colomb, G. G., Williams, J. M., Bizup, J., & FitzGerald, W. T. (2016). *The craft of research* (4th ed.). University of Chicago Press."
+  - "Mullins, G., & Kiley, M. (2002). 'It's a PhD, not a Nobel Prize': How experienced examiners assess research theses. *Studies in Higher Education, 27*(4), 369–386. https://doi.org/10.1080/0307507022000011507"
 ---
 박사 논문은 석사 논문을 길게 늘인 글이 아니라 평가 기준 자체가 다른 글입니다. 석사 논문이 연구방법을 정확히 적용해 연구를 수행할 수 있는지를 보여 주는 과정이라면, 박사 논문은 해당 분야의 지식에 새로운 기여를 했다는 점을 스스로 입증해야 합니다. 이 차이는 주제 설정부터 이론적 배경, 연구 설계, 심사까지 박사 논문 작성의 모든 단계에 나타납니다.
 

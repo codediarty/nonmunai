@@ -4,6 +4,17 @@ import { renderModelSVG } from '../js/core/model-svg.js';
 import { DEFAULT_CATALOG, won, computeQuote, listPriceFor, offText } from '../js/core/pricing.js';
 import { esc, readLineHtml, factsHtml, tocHtml } from '../js/core/render.js';
 
+// 참고 문헌(APA 7판) 한 줄: *기울임*은 <i>로, 주소는 새 창 링크로(한글 주소는 href만 인코딩). G*Power처럼 낱말 안의 별표는 그대로 둔다
+const REF_ITALIC = /(^|[\s(])\*([^*\s][^*]*?)\*(?=[\s,.;:()\-–]|$)/g;
+export const refPlain = (s) => String(s).replace(REF_ITALIC, '$1$2');
+export const refHtml = (s) => esc(String(s))
+  .replace(REF_ITALIC, '$1<i>$2</i>')
+  .replace(/https?:\/\/[^\s<]+/g, (u) => `<a href="${encodeURI(decodeURI(u))}" rel="noopener" target="_blank">${u}</a>`);
+// 참고 문헌 목록(.prose 안에서 내어쓰기 목록으로 보인다). 가이드·도구·연구윤리 페이지가 함께 쓴다
+export function refList(refs, { id = 'refs', title = '참고 문헌', note = '' } = {}) {
+  return `<section class="g-refs" aria-labelledby="${id}"><h2 id="${id}">${esc(title)}</h2>${note ? `<p class="g-refs-note">${note}</p>` : ''}<ol class="g-refs-list">${refs.map((r) => `<li>${refHtml(r)}</li>`).join('')}</ol></section>`;
+}
+
 export function faqBlock(T, faq, { id = 'faq', title = '자주 묻는 질문', lead = '' } = {}) {
   return `<section class="sec" id="${id}" aria-labelledby="${id}-h"><div class="wrap-narrow">
 <div class="sec-head"><h2 class="h-2" id="${id}-h">${esc(title)}</h2>${lead ? `<p>${lead}</p>` : ''}</div>

@@ -5,6 +5,7 @@ description: "논문 목차 작성법을 양적연구, 질적연구, 문헌연�
 keywords: ["논문 목차 작성", "논문 목차", "학위논문 목차", "논문 목차 예시"]
 category: "논문 작성"
 date: "2026-10-16"
+updated: "2026-12-02"
 service: "/tools/toc/"
 cta: "연구 유형에 맞는 목차 틀을 바로 만들어 보고 싶다면 무료 목차 생성기를 써 보세요. 회원가입 없이 쓸 수 있어요."
 summary:
@@ -20,6 +21,9 @@ faq:
     a: "국내 학위논문에서는 Ⅰ, 1, 1), (1), ① 순서나 제1장, 제1절 형식을 많이 씁니다. 어떤 체계를 쓰든 학교 양식을 우선 따르고 본문 전체에서 같은 체계를 유지해야 합니다."
   - q: "목차는 언제 확정하나요?"
     a: "연구계획서 단계에서 초안을 잡고, 자료 분석이 끝난 뒤 결과 구성에 맞춰 확정하는 것이 일반적입니다. 심사 의견에 따라 절이 추가되거나 순서가 바뀌는 경우가 많으므로 문서 프로그램의 자동 목차 기능으로 관리하는 것이 편합니다."
+refs:
+  - "American Psychological Association. (2020). *Publication manual of the American Psychological Association* (7th ed.). https://doi.org/10.1037/0000165-000"
+  - "Creswell, J. W., & Creswell, J. D. (2018). *Research design: Qualitative, quantitative, and mixed methods approaches* (5th ed.). SAGE."
 ---
 논문 목차 작성은 서론, 이론적 배경, 연구방법, 연구결과, 논의, 결론이라는 기본 뼈대 위에 연구방법에 맞는 절을 배치하는 방식으로 합니다. 양적연구는 가설과 분석 방법, 질적연구는 참여자와 분석 절차, 문헌연구는 검색 전략과 선정 기준이 목차의 중심이 됩니다. 아래 예시를 기준으로 자신의 연구에 맞게 장과 절을 조정하되, 번호 체계와 형식은 학교 양식을 우선 따릅니다.
 

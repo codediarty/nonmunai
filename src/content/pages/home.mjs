@@ -153,7 +153,12 @@ function guideBlock(T, guides) {
     return items ? `<div class="gd3-col"><p class="gd3-t">${esc(label)}</p><ul>${items}</ul></div>` : '';
   }).join('');
   const tools = `<div class="gd3-col"><p class="gd3-t"><a href="${T.u('/tools/')}">무료 도구</a></p><ul>${TOOL_LINKS.map(([h, t, s]) => li(T.u(h), t, s)).join('')}</ul></div>`;
-  return `<div class="gd3 gd3-solo"><div class="gd3-hd"><h2 class="h-3" id="gd-h">논문 쓰다 막힐 때 보는 무료 가이드와 도구</h2><a href="${T.u('/guide/')}">논문 작성 가이드 전체 보기</a></div><div class="gd3-cols gd3-4">${tools}${cols}</div></div>`;
+  // 위 세 묶음에 없는 가이드도 홈에서 한 번에 갈 수 있게(제목의 쌍점 앞만), 분류 순서대로
+  const shown = new Set(GUIDE_GROUPS.flatMap(([, s]) => s));
+  const CAT_ORDER = ['논문 작성', '연구 설계', '설문조사', '통계분석', '학술지·투고', '연구윤리·AI'];
+  const rest = (guides || []).filter((g) => !shown.has(g.slug)).sort((a, b) => ((CAT_ORDER.indexOf(a.category) + 99) % 99) - ((CAT_ORDER.indexOf(b.category) + 99) % 99) || (a.date < b.date ? 1 : -1));
+  const more = rest.length ? `<div class="gd3-more"><p class="gd3-t">가이드 더 보기</p><ul>${rest.map((g) => `<li><a href="${T.u(`/guide/${g.slug}/`)}">${esc(g.title.split(':')[0].trim())}</a></li>`).join('')}</ul></div>` : '';
+  return `<div class="gd3 gd3-solo"><div class="gd3-hd"><h2 class="h-3" id="gd-h">논문 쓰다 막힐 때 보는 무료 가이드와 도구</h2><a href="${T.u('/guide/')}">논문 작성 가이드 전체 보기</a></div><div class="gd3-cols gd3-4">${tools}${cols}</div>${more}</div>`;
 }
 
 // 홈은 짧게: 첫 화면(주제 한 줄) → 논문 종류 고르기(가격) → 진행 순서 → 세 가지 약속 → 따로 맡기기 → 자주 묻는 질문 → 가이드 → 마지막 안내

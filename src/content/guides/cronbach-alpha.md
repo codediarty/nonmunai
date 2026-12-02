@@ -5,6 +5,7 @@ description: "크론바흐 알파(Cronbach's α) 신뢰도 분석의 기준값 �
 keywords: ["크론바흐 알파", "신뢰도 분석", "Cronbach's α", "신뢰도 기준", "SPSS 신뢰도 분석"]
 category: "통계분석"
 date: "2026-10-21"
+updated: "2026-12-02"
 service: "/statistics/"
 cta: "α가 기준에 못 미칠 때 문항을 어떻게 다룰지는 데이터를 봐야 정할 수 있어요. 데이터 파일을 올리면 신뢰도부터 함께 점검해 드려요."
 summary:
@@ -20,6 +21,10 @@ faq:
     a: "항목 삭제 시 α가 뚜렷하게 오르고 수정된 항목-전체 상관이 낮은 문항은 삭제를 검토할 수 있지만, 척도의 내용 타당도가 훼손되지 않는지 함께 판단해야 합니다. 문항을 삭제했다면 어떤 문항을 왜 제외했는지 논문에 밝혀야 합니다."
   - q: "신뢰도 분석 결과는 논문에 어떻게 쓰나요?"
     a: "측정도구 절에 척도의 출처, 문항 수, 선행연구의 신뢰도와 함께 본 연구에서 산출한 Cronbach's α를 하위요인별로 적습니다. 예를 들어 '본 연구에서 직무만족 척도의 Cronbach's α는 .87이었다'처럼 씁니다."
+refs:
+  - "Cronbach, L. J. (1951). Coefficient alpha and the internal structure of tests. *Psychometrika, 16*(3), 297–334. https://doi.org/10.1007/BF02310555"
+  - "Nunnally, J. C. (1978). *Psychometric theory* (2nd ed.). McGraw-Hill."
+  - "Tavakol, M., & Dennick, R. (2011). Making sense of Cronbach's alpha. *International Journal of Medical Education, 2*, 53–55. https://doi.org/10.5116/ijme.4dfb.8dfd"
 ---
 Cronbach's α(크론바흐 알파)는 여러 문항이 같은 개념을 일관되게 측정하는지 보여 주는 내적 일관성 신뢰도 지표로, 일반적으로 .70 이상이면 수용 가능하고 .80 이상이면 양호하다고 해석합니다. 탐색적 연구에서는 .60 이상을 허용하는 문헌도 있지만, 기준값을 쓸 때는 근거 문헌을 함께 밝히는 것이 좋습니다. 논문에는 하위요인별로 본 연구에서 산출한 값을 측정도구 절에 보고합니다.
 

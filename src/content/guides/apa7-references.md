@@ -5,6 +5,7 @@ description: "APA 7판 참고문헌 작성법을 학술지 논문, 단행본, �
 keywords: ["논문 참고문헌 정리", "APA 참고문헌", "APA 7판", "참고문헌 작성법", "APA 인용"]
 category: "논문 작성"
 date: "2026-10-28"
+updated: "2026-12-02"
 service: "/tools/references/"
 cta: "서지 정보를 칸에 넣으면 APA 7판 참고문헌과 본문 인용을 바로 만들어 주는 무료 도구가 있어요. 회원가입 없이 쓸 수 있어요."
 summary:
@@ -20,6 +21,10 @@ faq:
     a: "국내 학위논문에서는 국내 문헌을 가나다순으로 먼저 정리하고, 이어서 해외 문헌을 알파벳순으로 정리하는 방식이 흔히 쓰입니다. 다만 학교와 학술지마다 규정이 다르므로 소속 기관의 작성 지침을 우선 따릅니다."
   - q: "APA 7판과 6판의 주요 차이는 무엇인가요?"
     a: "7판에서는 단행본의 출판 지역을 쓰지 않고, 본문 인용에서 저자가 3명 이상이면 첫 인용부터 et al.을 쓰며, 참고문헌에 적는 저자 수가 20명까지로 늘었습니다. DOI도 https://doi.org/ 형식의 URL로 통일했습니다."
+refs:
+  - "American Psychological Association. (n.d.). *Reference examples*. APA Style. https://apastyle.apa.org/style-grammar-guidelines/references/examples"
+  - "American Psychological Association. (2020). *Publication manual of the American Psychological Association* (7th ed.). https://doi.org/10.1037/0000165-000"
+  - "McAdoo, T. (2023, April 7). How to cite ChatGPT. *APA Style*. https://apastyle.apa.org/blog/how-to-cite-chatgpt"
 ---
 APA 7판 참고문헌은 저자, 연도, 제목, 출처의 네 요소를 기본으로 하며, 학술지 논문이라면 저자, 연도, 논문 제목, 학술지명, 권(호), 쪽, DOI 순서로 적습니다. 저자는 20명까지 모두 쓰고, DOI는 `https://doi.org/`로 시작하는 URL 형식으로 표기합니다. 논문 참고문헌 정리에서 국내 문헌은 같은 원칙을 한국어 표기에 맞게 적용하되, 학교나 학술지의 규정이 있다면 그 규정을 우선합니다.
 

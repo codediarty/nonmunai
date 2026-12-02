@@ -5,6 +5,7 @@ description: "t검정과 분산분석(ANOVA)의 선택 기준을 집단 수, 측
 keywords: ["t검정", "분산분석", "ANOVA", "독립표본 t검정", "사후검정"]
 category: "통계분석"
 date: "2026-10-22"
+updated: "2026-12-02"
 service: "/statistics/"
 cta: "t검정이나 분산분석을 내 데이터로 돌려야 한다면 파일을 올려 주세요. 사후검정까지 APA 형식 표와 해석으로 정리해 드려요."
 summary:
@@ -20,6 +21,9 @@ faq:
     a: "등분산이 가정되면 Scheffé, Tukey HSD, Bonferroni 등을 많이 쓰고, 등분산이 가정되지 않으면 Games-Howell 방법을 사용합니다. 어떤 방법을 왜 선택했는지 연구방법이나 결과에 밝혀 두는 것이 좋습니다."
   - q: "Levene 검정 결과는 어떻게 보나요?"
     a: "Levene 검정의 p값이 .05보다 크면 집단 간 분산이 같다고 보고, .05 이하이면 등분산 가정이 충족되지 않았다고 봅니다. 독립표본 t검정에서는 이 결과에 따라 '등분산을 가정함' 또는 '등분산을 가정하지 않음' 행의 결과를 읽습니다."
+refs:
+  - "Cohen, J. (1988). *Statistical power analysis for the behavioral sciences* (2nd ed.). Lawrence Erlbaum Associates."
+  - "Field, A. (2018). *Discovering statistics using IBM SPSS Statistics* (5th ed.). SAGE."
 ---
 t검정은 두 집단의 평균을, 분산분석(ANOVA)은 세 집단 이상의 평균을 비교할 때 사용합니다. 서로 다른 대상으로 이루어진 두 집단은 독립표본 t검정, 같은 대상을 두 번 측정했다면 대응표본 t검정, 세 집단 이상이면 일원분산분석과 사후검정을 실시합니다. 등분산이나 정규성 가정이 크게 어긋나면 Welch 검정이나 비모수 검정을 대안으로 고려합니다.
 

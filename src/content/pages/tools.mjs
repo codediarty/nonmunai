@@ -1,4 +1,16 @@
-import { faqBlock, ctaBand, crumbs } from '../../templates/parts.mjs';
+import { faqBlock, ctaBand, crumbs, refList } from '../../templates/parts.mjs';
+
+// 도구 페이지 근거 문헌(DOI는 Crossref로 확인, 2026-12-02)
+const SS_REFS = [
+  'Cochran, W. G. (1977). *Sampling techniques* (3rd ed.). Wiley.',
+  'Cohen, J. (1988). *Statistical power analysis for the behavioral sciences* (2nd ed.). Lawrence Erlbaum Associates.',
+  'Faul, F., Erdfelder, E., Lang, A.-G., & Buchner, A. (2007). G*Power 3: A flexible statistical power analysis program for the social, behavioral, and biomedical sciences. *Behavior Research Methods, 39*(2), 175–191. https://doi.org/10.3758/BF03193146',
+  'Fritz, M. S., & MacKinnon, D. P. (2007). Required sample size to detect the mediated effect. *Psychological Science, 18*(3), 233–239. https://doi.org/10.1111/j.1467-9280.2007.01882.x',
+];
+const REF_REFS = [
+  'American Psychological Association. (n.d.). *Reference examples*. APA Style. https://apastyle.apa.org/style-grammar-guidelines/references/examples',
+  'American Psychological Association. (2020). *Publication manual of the American Psychological Association* (7th ed.). https://doi.org/10.1037/0000165-000',
+];
 import { esc } from '../../templates/layout.mjs';
 import { buildDesign, PAPER_TYPES, FIELDS, tocToText } from '../../js/core/engine.js';
 import { METHODS } from '../../js/core/kb.js';
@@ -178,6 +190,26 @@ ${faqBlock(T, tocFaq, { title: '논문 목차 자주 묻는 질문' })}`,
 <div class="out-card"><b style="display:block;margin-bottom:8px">논문에 쓸 근거 문장 예시</b><p class="ss-sentence" id="ssSentence"></p><button class="btn btn-soft btn-sm" type="button" id="ssCopy">문장 복사</button></div>
 <div class="out-card"><b style="display:block;margin-bottom:8px">효과크기 기준(Cohen, 1988)</b><div class="table-wrap"><table class="g-table" style="min-width:0"><thead><tr><th>분석</th><th>작은</th><th>중간</th><th>큰</th></tr></thead><tbody><tr><td>회귀 f²</td><td>.02</td><td>.15</td><td>.35</td></tr><tr><td>t검정 d</td><td>.20</td><td>.50</td><td>.80</td></tr><tr><td>분산분석 f</td><td>.10</td><td>.25</td><td>.40</td></tr><tr><td>상관 r</td><td>.10</td><td>.30</td><td>.50</td></tr><tr><td>카이제곱 w</td><td>.10</td><td>.30</td><td>.50</td></tr></tbody></table></div></div>
 </div></div></section>
+<section class="sec sec-alt"><div class="wrap-narrow prose"><h2 style="margin-top:0">분석 방법별 최소 표본 수 기준표</h2>
+<p>유의수준 .05, 검정력 .80, 중간 효과크기(Cohen, 1988)를 기준으로 이 계산기와 같은 방식으로 구한 값이에요. 실제 연구에서는 비슷한 주제의 선행연구가 보고한 효과크기를 근거로 고르는 것이 가장 좋아요.</p>
+<div class="table-wrap"><table class="g-table"><thead><tr><th>분석 방법</th><th>효과크기</th><th>조건</th><th>최소 표본 수</th></tr></thead><tbody>
+<tr><td>다중회귀분석</td><td>f² = .15</td><td>예측변수 1·2·3·4·5개</td><td>55·68·77·85·92명</td></tr>
+<tr><td>독립표본 t검정</td><td>d = .50</td><td>두 집단, 양측 검정</td><td>집단당 64명</td></tr>
+<tr><td>대응표본 t검정</td><td>dz = .50</td><td>양측 검정</td><td>34명</td></tr>
+<tr><td>일원분산분석</td><td>f = .25</td><td>3집단, 4집단</td><td>전체 159명, 180명</td></tr>
+<tr><td>상관분석</td><td>r = .30</td><td>양측 검정</td><td>84명</td></tr>
+<tr><td>카이제곱 검정</td><td>w = .30</td><td>자유도 1</td><td>88명</td></tr>
+<tr><td>매개효과(부트스트래핑)</td><td>경로 a·b 중간(.39)</td><td>Fritz와 MacKinnon(2007) 기준</td><td>약 78명</td></tr>
+<tr><td>비율 추정(실태 조사)</td><td>해당 없음</td><td>신뢰수준 95%, 허용 오차 ±5%p, 응답 비율 50%</td><td>385명</td></tr>
+</tbody></table></div>
+<h2>논문 표본 수를 정하는 순서</h2>
+<ol><li><strong>분석 방법을 먼저 정해요.</strong> 가설을 검증할 통계 기법에 따라 계산식이 달라져요. 비율을 추정하는 실태 조사는 검정력 대신 허용 오차로 정해요(Cochran, 1977).</li>
+<li><strong>효과크기를 정해요.</strong> 선행연구가 보고한 효과크기를 쓰고, 근거가 없으면 Cohen(1988)의 중간 효과크기를 쓰는 경우가 많아요.</li>
+<li><strong>유의수준과 검정력을 정해요.</strong> 보통 유의수준 .05, 검정력 .80을 써요. 계산 방식은 G*Power(Faul et al., 2007)와 같아요.</li>
+<li><strong>탈락률을 더해 모집 인원을 정해요.</strong> 최소 표본 수를 (1 − 탈락률)로 나눠요. 92명에 탈락률 15%를 반영하면 109명을 모집해요.</li></ol>
+<p>계산 근거를 연구방법 장에 쓰는 방법은 <a href="/guide/survey-sample-size/">논문 표본 수 계산 가이드</a>에 정리해 두었어요.</p>
+${refList(SS_REFS, { id: 'ss-refs' })}
+</div></section>
 ${faqBlock(T, ssFaq, { title: '표본 수 자주 묻는 질문' })}`,
   });
 
@@ -215,6 +247,27 @@ ${faqBlock(T, ssFaq, { title: '표본 수 자주 묻는 질문' })}`,
 <div class="out-card"><b style="display:block;margin-bottom:10px">참고문헌</b><div class="ref-out" id="refOut"></div><p class="hint" style="margin-top:10px">본문 인용: <span id="refCite"></span></p></div>
 <div class="out-card"><div class="out-hd"><b>내 참고문헌 목록 <span class="muted" id="refCount"></span></b><span><button class="btn btn-soft btn-sm" type="button" id="refCopyAll">전체 복사</button> <button class="btn btn-ghost btn-sm" type="button" id="refClear">비우기</button></span></div><ol class="ref-list" id="refList"></ol><p class="hint">목록은 이 브라우저에만 임시로 저장돼요. 한글 문헌을 먼저, 외국 문헌을 나중에 가나다·알파벳 순으로 정렬해 드려요.</p></div>
 </div></div></section>
+<section class="sec sec-alt"><div class="wrap-narrow prose"><h2 style="margin-top:0">자료 유형별 APA 7판 형식</h2>
+<p>이 생성기가 따르는 형식이에요. 기울임은 학술지명과 권 번호, 책·학위논문·보고서·웹 자료의 제목에 써요.</p>
+<div class="table-wrap"><table class="g-table"><thead><tr><th>자료 유형</th><th>형식</th></tr></thead><tbody>
+<tr><td>학술지 논문</td><td>저자. (연도). 논문 제목. <i>학술지명, 권</i>(호), 쪽–쪽. https://doi.org/…</td></tr>
+<tr><td>단행본</td><td>저자. (연도). <i>책 제목</i> (판차). 출판사.</td></tr>
+<tr><td>학위논문</td><td>저자. (연도). <i>논문 제목</i> [석사학위논문, 학교명]. 데이터베이스 또는 URL</td></tr>
+<tr><td>보고서</td><td>기관명. (연도). <i>보고서 제목</i> (보고서 번호). URL</td></tr>
+<tr><td>웹 자료</td><td>저자 또는 기관. (연도, 월 일). <i>제목</i>. 사이트 이름. URL</td></tr>
+</tbody></table></div>
+<h2>실제 문헌으로 본 예시</h2>
+<ul><li>학술지 논문: Cronbach, L. J. (1951). Coefficient alpha and the internal structure of tests. <i>Psychometrika, 16</i>(3), 297–334. https://doi.org/10.1007/BF02310555</li>
+<li>단행본: Cohen, J. (1988). <i>Statistical power analysis for the behavioral sciences</i> (2nd ed.). Lawrence Erlbaum Associates.</li></ul>
+<h2>자주 틀리는 부분</h2>
+<ul><li>DOI는 https://doi.org/로 시작하는 주소 형식으로 쓰고, 'DOI:' 같은 머리말은 붙이지 않아요.</li>
+<li>학술지명과 권 번호는 기울여 쓰고, 호 번호와 논문 제목은 기울이지 않아요.</li>
+<li>본문 인용에서 저자가 세 명 이상이면 첫 인용부터 '첫 저자 et al.'로 줄여요. 국내 문헌은 '첫 저자 외'로 써요.</li>
+<li>참고문헌 목록에는 저자를 20명까지 모두 적고, 21명 이상이면 앞의 19명, 줄임표(…), 마지막 저자 순으로 적어요.</li>
+<li>같은 저자가 같은 해에 낸 문헌이 여러 편이면 제목순으로 2024a, 2024b처럼 구분해요.</li></ul>
+<p>국내 문헌 예시와 본문 인용 규칙은 <a href="/guide/apa7-references/">APA 7판 참고문헌 작성법</a>에서 더 자세히 보실 수 있어요.</p>
+${refList(REF_REFS, { id: 'ref-refs' })}
+</div></section>
 ${faqBlock(T, refFaq, { title: '참고문헌 자주 묻는 질문' })}`,
   });
   return pages;

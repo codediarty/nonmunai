@@ -5,6 +5,7 @@ description: "매개효과 분석을 PROCESS macro Model 4로 진행하는 방�
 keywords: ["매개효과 분석", "PROCESS macro", "PROCESS Model 4", "부트스트랩 신뢰구간", "간접효과"]
 category: "통계분석"
 date: "2026-10-24"
+updated: "2026-12-02"
 service: "/statistics/"
 cta: "Model 4 결과표와 간접효과 해석이 헷갈린다면 데이터를 올려 주세요. 부트스트랩 결과까지 APA 표와 해석으로 정리해 드려요."
 summary:
@@ -20,6 +21,11 @@ faq:
     a: "Baron과 Kenny(1986)의 단계적 접근은 간접효과를 직접 검정하지 않고, Sobel 검정은 간접효과가 정규분포를 따른다고 가정한다는 한계가 있습니다. 부트스트래핑은 이런 가정 없이 간접효과의 신뢰구간을 추정할 수 있어 최근 연구에서 널리 쓰입니다."
   - q: "완전매개와 부분매개는 어떻게 구분하나요?"
     a: "간접효과가 유의하면서 직접효과(c')가 유의하지 않으면 완전매개, 직접효과도 유의하면 부분매개로 표현하는 관례가 있습니다. 다만 이 구분은 표본 크기의 영향을 받으므로 간접효과의 크기와 신뢰구간을 중심으로 해석하자는 견해가 많습니다."
+refs:
+  - "Baron, R. M., & Kenny, D. A. (1986). The moderator–mediator variable distinction in social psychological research: Conceptual, strategic, and statistical considerations. *Journal of Personality and Social Psychology, 51*(6), 1173–1182. https://doi.org/10.1037/0022-3514.51.6.1173"
+  - "Hayes, A. F. (2022). *Introduction to mediation, moderation, and conditional process analysis: A regression-based approach* (3rd ed.). Guilford Press."
+  - "Preacher, K. J., & Hayes, A. F. (2008). Asymptotic and resampling strategies for assessing and comparing indirect effects in multiple mediator models. *Behavior Research Methods, 40*(3), 879–891. https://doi.org/10.3758/BRM.40.3.879"
+  - "Zhao, X., Lynch, J. G., Jr., & Chen, Q. (2010). Reconsidering Baron and Kenny: Myths and truths about mediation analysis. *Journal of Consumer Research, 37*(2), 197–206. https://doi.org/10.1086/651257"
 ---
 매개효과 분석은 독립변수(X)가 매개변수(M)를 거쳐 종속변수(Y)에 영향을 미치는지를 검증하는 분석이며, SPSS에서는 PROCESS macro의 Model 4로 단순매개모형을 분석합니다. 판단의 핵심은 간접효과(a×b)의 95% 부트스트랩 신뢰구간으로, 하한과 상한 사이에 0이 포함되지 않으면 매개효과가 통계적으로 유의하다고 봅니다. 부트스트랩 표본은 보통 5,000개를 사용합니다.
 

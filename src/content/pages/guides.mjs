@@ -1,8 +1,11 @@
-import { faqBlock, ctaBand, crumbs } from '../../templates/parts.mjs';
+import { faqBlock, ctaBand, crumbs, refList, refPlain } from '../../templates/parts.mjs';
 import { esc } from '../../templates/layout.mjs';
 
 const CATS = ['논문 작성', '연구 설계', '설문조사', '통계분석', '학술지·투고', '연구윤리·AI'];
 const SERVICE_LABEL = { '/thesis-writing/': '논문 작성 지원', '/master-thesis/': '석사학위논문', '/dissertation/': '박사학위논문', '/research-proposal/': '연구계획서', '/tools/toc/': '논문 목차 생성기', '/survey/': '설문조사', '/tools/sample-size/': '표본 수 계산기', '/statistics/': '통계분석', '/professor-feedback/': '교수님 피드백 반영', '/thesis-editing/': '논문 첨삭·교정', '/tools/references/': '참고문헌 생성기', '/journal-paper/': '학술지 논문', '/ai-thesis/': 'AI 논문 작성' };
+
+// 가이드 끝 참고 문헌(머리말 refs): 근거 문헌을 밝혀 두면 독자와 검색엔진 모두 내용의 출처를 확인할 수 있다
+const refsBlock = (refs) => refList(refs, { id: 'g-refs', note: '이 글의 기준값과 절차는 아래 문헌과 지침을 근거로 정리했어요. DOI가 있는 문헌은 원문 기록과 대조해 확인했어요.' });
 
 export default function guidePages({ T, guides }) {
   const sorted = guides.slice().sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
@@ -38,20 +41,23 @@ ${ctaBand(T, { title: '읽는 것보다 빠른 방법', text: '관심 주제 한
     const svc = g.service || '/thesis-writing/';
     const faq = (g.faq || []).map((f) => ({ q: f.q, a: f.a }));
     const path = `/guide/${g.slug}/`;
+    const refs = Array.isArray(g.refs) ? g.refs.filter(Boolean) : [];
+    const toc = [...(g.toc || []), ...(refs.length ? [{ id: 'g-refs', text: '참고 문헌' }] : [])];
     pages.push({
       path, kind: 'guide', navTitle: g.title, h1: g.title, title: `${g.title} | 논문AI 가이드`, description: g.description, keywords: g.keywords,
       crumbs: [['홈', '/'], ['가이드', '/guide/'], [g.title, path]], faq, ogType: 'article', published: g.date, modified: g.updated || g.date,
       ogImage: `/assets/img/og/guide-${g.slug}.png`, priority: '0.7', changefreq: 'monthly',
       geo: `${(g.summary || []).join(' ')}`,
-      schema: [{ '@context': 'https://schema.org', '@type': 'Article', headline: g.title, description: g.description, datePublished: `${g.date}T09:00:00+09:00`, dateModified: `${g.updated || g.date}T09:00:00+09:00`, inLanguage: 'ko-KR', articleSection: g.category, keywords: (g.keywords || []).join(', '), mainEntityOfPage: T.abs(path), image: T.abs(`/assets/img/og/guide-${g.slug}.png`), author: { '@type': 'Organization', name: '논문AI 연구진', url: T.abs('/about/') }, publisher: { '@id': T.abs('/#organization') } }],
-      body: `<div class="wrap"><header class="g-head">${crumbs(T, [['홈', '/'], ['가이드', '/guide/'], [g.category, '/guide/']])}<h1 class="h-1">${esc(g.title)}</h1><div class="g-meta"><span>${esc(g.category)}</span><span>읽는 시간 ${g.minutes}분</span><span>${g.date.replace(/-/g, '.')} 작성</span>${g.updated && g.updated !== g.date ? `<span>${String(g.updated).replace(/-/g, '.')} 수정</span>` : ''}<span>논문AI 연구진</span></div></header>
+      schema: [{ '@context': 'https://schema.org', '@type': 'Article', headline: g.title, description: g.description, datePublished: `${g.date}T09:00:00+09:00`, dateModified: `${g.updated || g.date}T09:00:00+09:00`, inLanguage: 'ko-KR', articleSection: g.category, keywords: (g.keywords || []).join(', '), mainEntityOfPage: T.abs(path), image: T.abs(`/assets/img/og/guide-${g.slug}.png`), author: { '@type': 'Organization', name: '논문AI 연구진', url: T.abs('/about/') }, publisher: { '@id': T.abs('/#organization') }, ...(refs.length ? { citation: refs.map(refPlain) } : {}) }],
+      body: `<div class="wrap"><header class="g-head">${crumbs(T, [['홈', '/'], ['가이드', '/guide/'], [g.category, '/guide/']])}<h1 class="h-1">${esc(g.title)}</h1><div class="g-meta"><span>${esc(g.category)}</span><span>읽는 시간 ${g.minutes}분</span><span>${g.date.replace(/-/g, '.')} 작성</span>${g.updated && g.updated !== g.date ? `<span>${String(g.updated).replace(/-/g, '.')} 수정</span>` : ''}<a class="g-by" href="${T.u('/about/#editorial')}">논문AI 연구진</a></div></header>
 <div class="split">
 <article class="prose">
 ${g.summary && g.summary.length ? `<div class="g-sum"><b>핵심 요약</b><ul>${g.summary.map((s) => `<li>${esc(s)}</li>`).join('')}</ul></div>` : ''}
 ${g.html}
+${refs.length ? refsBlock(refs) : ''}
 </article>
 <aside class="aside-sticky">
-${g.toc && g.toc.length ? `<nav class="g-toc" aria-label="목차"><b>이 글의 목차</b><ol>${g.toc.map((t) => `<li><a href="#${t.id}">${esc(t.text)}</a></li>`).join('')}</ol></nav>` : ''}
+${toc.length ? `<nav class="g-toc" aria-label="목차"><b>이 글의 목차</b><ol>${toc.map((t) => `<li><a href="#${t.id}">${esc(t.text)}</a></li>`).join('')}</ol></nav>` : ''}
 <div class="g-cta"><b>${esc(SERVICE_LABEL[svc] || '논문AI')}</b><p>${g.cta ? esc(g.cta) : svc.startsWith('/tools/') ? '읽은 내용을 무료 도구로 바로 적용해 보세요. 회원가입 없이 쓸 수 있어요.' : '읽은 내용을 바로 적용해 보세요. 혼자 하기 어려운 단계만 골라 맡기셔도 돼요.'}</p><a class="btn btn-primary" href="${T.u(svc)}">자세히 보기</a></div>
 </aside></div></div>
 ${faq.length ? faqBlock(T, faq, { title: '자주 묻는 질문', id: 'gfaq' }) : ''}

@@ -5,7 +5,7 @@ description: "학술지 투고 절차를 KCI 등재지 선택, 투고 규정 확
 keywords: ["학술지 논문 작성", "학술지 투고", "KCI 등재지", "논문 투고 절차", "심사 답변서"]
 category: "학술지·투고"
 date: "2026-10-30"
-updated: "2026-11-09"
+updated: "2026-12-02"
 service: "/journal-paper/"
 cta: "투고할 학술지를 정했다면 규정에 맞춘 원고와 심사 의견 답변서까지 이어서 준비할 수 있어요."
 summary:
@@ -21,6 +21,10 @@ faq:
     a: "안 됩니다. 동일한 원고를 두 곳 이상에 동시에 투고하는 이중 투고는 대부분의 학술지에서 연구윤리 위반으로 규정합니다. 한 학술지에서 게재 불가나 투고 철회가 확정된 뒤에 다른 학술지에 투고해야 합니다."
   - q: "심사 의견에 동의하지 않을 때는 어떻게 하나요?"
     a: "답변서에서 심사 의견에 감사를 표한 뒤, 반영하지 않은 이유를 문헌이나 분석 근거와 함께 정중하게 설명합니다. 제한점에 해당 내용을 추가하는 등 부분적으로라도 반영하면 설득력이 높아집니다."
+refs:
+  - "교육부. (2023). *연구윤리 확보를 위한 지침* (교육부훈령 제449호). https://www.law.go.kr/행정규칙/연구윤리확보를위한지침"
+  - "한국연구재단. (n.d.). *KCI 한국학술지인용색인*. https://www.kci.go.kr/kciportal/main.kci"
+  - "International Committee of Medical Journal Editors. (n.d.). *Recommendations for the conduct, reporting, editing, and publication of scholarly work in medical journals*. https://www.icmje.org/recommendations/"
 ---
 학술지 투고는 학술지 선택, 투고 규정에 맞춘 원고 준비, 온라인 투고, 심사, 수정과 답변서 제출, 게재 확정의 순서로 진행됩니다. 국내에서는 한국연구재단의 학술지 평가를 거친 KCI 등재지나 등재후보지를 많이 선택하며, 심사 결과는 보통 게재 가, 수정 후 게재, 수정 후 재심사, 게재 불가로 통보됩니다. 수정 단계에서는 심사 의견마다 대응 내용을 적은 답변서가 원고만큼 중요하므로, 학술지 논문 작성 단계부터 투고 규정과 심사 기준을 염두에 두는 것이 좋습니다.
 

@@ -5,6 +5,7 @@ description: "질적연구 방법인 현상학적 연구, 근거이론, 주제�
 keywords: ["질적연구 방법", "현상학적 연구", "근거이론", "주제분석", "질적연구 분석 절차"]
 category: "연구 설계"
 date: "2026-10-26"
+updated: "2026-12-02"
 service: "/thesis-writing/"
 cta: "질적 연구로 진행하고 싶다면 주문서 요청 사항에 원하는 방법을 적어 주세요. 그 방법에 맞춰 연구 설계와 장별 원고를 준비해요."
 summary:
@@ -20,6 +21,13 @@ faq:
     a: "정해진 인원은 없으며 연구방법과 연구 질문에 따라 적절한 규모가 다릅니다. 일반적으로 새로운 내용이 더 이상 나오지 않는 자료 포화에 도달했는지를 근거로 참여자 수의 적절성을 설명합니다."
   - q: "질적연구도 IRB 승인이 필요한가요?"
     a: "면담이나 관찰처럼 사람에게서 직접 자료를 얻는 질적연구는 원칙적으로 기관생명윤리위원회(IRB)의 심의 대상입니다. 녹음 동의, 익명화, 녹취록 보관과 폐기 방법까지 계획서에 포함해야 합니다."
+refs:
+  - "Braun, V., & Clarke, V. (2006). Using thematic analysis in psychology. *Qualitative Research in Psychology, 3*(2), 77–101. https://doi.org/10.1191/1478088706qp063oa"
+  - "Braun, V., & Clarke, V. (2019). Reflecting on reflexive thematic analysis. *Qualitative Research in Sport, Exercise and Health, 11*(4), 589–597. https://doi.org/10.1080/2159676X.2019.1628806"
+  - "Colaizzi, P. F. (1978). Psychological research as the phenomenologist views it. In R. S. Valle & M. King (Eds.), *Existential-phenomenological alternatives for psychology* (pp. 48–71). Oxford University Press."
+  - "Glaser, B. G., & Strauss, A. L. (1967). *The discovery of grounded theory: Strategies for qualitative research*. Aldine."
+  - "Lincoln, Y. S., & Guba, E. G. (1985). *Naturalistic inquiry*. SAGE."
+  - "Strauss, A., & Corbin, J. (1998). *Basics of qualitative research: Techniques and procedures for developing grounded theory* (2nd ed.). SAGE."
 ---
 질적연구 방법은 연구 질문이 무엇을 알고 싶은지에 따라 고릅니다. 어떤 경험의 본질적 의미를 알고 싶다면 현상학적 연구, 사람들이 어떤 상황에 대처하는 과정을 이론으로 설명하고 싶다면 근거이론, 자료에 반복되는 의미의 패턴을 정리하고 싶다면 주제분석이 적합합니다. 어떤 방법을 고르든 분석 절차를 구체적으로 밝히고, 연구의 엄격성을 확보한 전략을 함께 제시해야 합니다.
 

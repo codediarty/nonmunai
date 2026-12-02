@@ -5,6 +5,7 @@ description: "SPSS 통계분석 방법을 연구 목적과 변수 유형에 따�
 keywords: ["SPSS 통계분석", "논문 통계분석", "SPSS 분석 방법", "통계분석 방법 선택"]
 category: "통계분석"
 date: "2026-10-21"
+updated: "2026-12-02"
 service: "/statistics/"
 cta: "분석 방법은 골랐는데 SPSS 실행과 해석이 부담된다면 데이터만 올려 주세요. 가설에 맞는 분석부터 함께 정해 드려요."
 summary:
@@ -20,6 +21,9 @@ faq:
     a: "가능합니다. SPSS에 PROCESS macro를 설치하면 Model 4로 단순매개, Model 1로 단순조절을 분석할 수 있으며, 간접효과는 부트스트래핑으로 검정합니다."
   - q: "정규성 가정이 충족되지 않으면 어떻게 하나요?"
     a: "표본이 충분히 크면 모수 검정을 그대로 쓰는 경우가 많지만, 표본이 작고 분포가 심하게 치우쳤다면 Mann-Whitney U 검정이나 Kruskal-Wallis 검정 같은 비모수 검정을 고려합니다. 어떤 기준으로 판단했는지 연구방법에 밝혀 두는 것이 좋습니다."
+refs:
+  - "American Psychological Association. (2020). *Publication manual of the American Psychological Association* (7th ed.). https://doi.org/10.1037/0000165-000"
+  - "Field, A. (2018). *Discovering statistics using IBM SPSS Statistics* (5th ed.). SAGE."
 ---
 SPSS 통계분석 방법은 연구문제가 차이, 관계, 영향 중 무엇을 묻는지와 변수가 범주형인지 연속형인지에 따라 결정됩니다. 집단 간 차이는 t검정이나 분산분석, 두 변수의 관계는 상관분석, 영향력은 회귀분석, 범주형 변수 사이의 관련성은 교차분석을 사용합니다. 분석은 자료 정리, 기술통계, 타당도와 신뢰도, 상관분석, 가설 검증 순서로 진행하는 것이 일반적입니다.
 

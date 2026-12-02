@@ -5,6 +5,7 @@ description: "논문 작성법(논문 쓰는 법)을 주제 선정부터 연구�
 keywords: ["논문 작성법", "논문 쓰는 법", "학위논문 작성 순서", "논문 작성 순서"]
 category: "논문 작성"
 date: "2026-10-14"
+updated: "2026-12-02"
 service: "/thesis-writing/"
 cta: "순서는 알겠는데 시간이 모자라다면 막힌 단계부터 맡겨 보세요. 서론부터 결론까지 장별 초고도 맡기실 수 있어요."
 summary:
@@ -20,6 +21,10 @@ faq:
     a: "학교와 전공, 연구방법에 따라 크게 다르므로 학위를 청구할 학기의 제출 마감일에서 거꾸로 계산해 계획합니다. IRB 심의나 설문 수집처럼 외부 일정에 좌우되는 단계는 특히 여유를 두는 것이 안전합니다."
   - q: "논문 작성 지원 서비스를 이용해도 되나요?"
     a: "구조 설계, 첨삭, 통계 자문처럼 연구자의 작업을 돕는 지원은 널리 활용되지만, 연구의 아이디어와 데이터, 최종 원고에 대한 책임은 연구자에게 있습니다. 이용 전 소속 학교의 연구윤리 규정과 허용 범위를 확인하는 것이 안전합니다."
+refs:
+  - "American Psychological Association. (2020). *Publication manual of the American Psychological Association* (7th ed.). https://doi.org/10.1037/0000165-000"
+  - "Booth, W. C., Colomb, G. G., Williams, J. M., Bizup, J., & FitzGerald, W. T. (2016). *The craft of research* (4th ed.). University of Chicago Press."
+  - "Creswell, J. W., & Creswell, J. D. (2018). *Research design: Qualitative, quantitative, and mixed methods approaches* (5th ed.). SAGE."
 ---
 논문 작성법의 기본 순서는 주제 선정, 선행연구 검토, 연구계획서 작성과 심사, 자료 수집, 분석, 본문 집필, 심사와 수정입니다. 본문은 목차 순서대로 쓰기보다 연구방법과 결과를 먼저 쓰고 서론, 결론, 초록을 마지막에 다듬는 편이 훨씬 수월합니다. 시작 단계에서 학교의 논문 작성 양식과 연구윤리 규정을 확인해 두면 뒤에서 고칠 일이 크게 줄어듭니다.
 
