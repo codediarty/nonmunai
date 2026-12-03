@@ -208,6 +208,8 @@ function api_adminDashboard(req) {
       results: fs.filter(function (f) { return f.kind === 'result'; }).length,
     };
     v.msgs = (msgsBy[v.orderNo] || []).slice(-3);
+    // 주문서 다음에 들어온 요청 전체(메시지·메일로 받은 요청·추가 자료·운영자 답장, 시간순). 시트는 이번 실행에서 한 번만 읽힌다
+    v.thread = requestThread_(o, messagesFor_(v.orderNo), filesFor_(v.orderNo), historyFor_(v.orderNo)).map(function (t) { var x = {}; for (var k in t) x[k] = k === 'text' ? String(t[k]).slice(0, 4000) : t[k]; return x; });
   });
   due.sort(function (a, b) { return String(a.eta).localeCompare(String(b.eta)); });
   var unread = [];
@@ -738,6 +740,34 @@ function api_adminSendMessage(req) {
   markMessagesDone_(o.orderNo);
   mailCustomer_(o, 'message', { message: text });
   return { order: orderView_(o, { admin: true }) };
+}
+
+// 메일로 받은 추가 요청 붙이기(2026-12-03 운영자 요청): 고객이 contact@skkc.co.kr 같은 메일로 따로 보낸 요청과 첨부를
+// 주문의 요청 흐름에 이어 붙인다. 운영자가 이미 읽은 것이라 '답하지 않은 메시지'로 세지 않고 운영자 알림 메일도 보내지 않는다.
+// 첨부는 고객 자료(기타)로 저장(올린 이 'email'), 받은 때(receivedAt)를 적으면 그 시각으로 흐름에 들어간다
+function api_adminAddRequest(req) {
+  var o = adminOrder_(req);
+  if (o.deletedState) throw appError_('forbidden', '자료가 삭제된 주문입니다.');
+  var text = str_(req.text, 4000);
+  var files = Array.isArray(req.files) ? req.files.slice(0, 5) : [];
+  if (!text && !files.length) throw appError_('invalid', '붙일 메일 내용이나 첨부 파일을 넣어 주세요.');
+  var at = now_();
+  var custom = false;
+  var got = toDate_(str_(req.receivedAt, 40));
+  if (got && got.getTime() <= at.getTime() + 300000 && (!o.createdAt || got.getTime() >= o.createdAt.getTime() - 86400000)) { at = got; custom = true; }
+  var stored = files.map(function (f) { return storeFile_(o, 'customer', 'other', f && f.name, f && f.mime, f && f.data, 'email'); });
+  if (stored.length && custom) {
+    // 첨부도 메일 받은 시각으로 흐름에 놓는다
+    var sh = sheet_('files');
+    rows_('files').forEach(function (r, i) { if (stored.some(function (s) { return s.id === String(r[0]); })) sh.getRange(i + 2, 8).setValue(at); });
+    invalidate_('files');
+  }
+  if (text) {
+    sheet_('messages').appendRow([o.orderNo, at, 'customer', 'email', cell_(clean_(text, 4000)), 'Y']);
+    invalidate_('messages');
+  }
+  addHistory_(o.orderNo, '', '', 'admin', '메일로 받은 요청 붙임' + (text ? ': ' + text.slice(0, 60) : '') + (stored.length ? ' (첨부 ' + stored.length + '개: ' + stored.map(function (s) { return s.name; }).join(', ') + ')' : ''));
+  return { order: orderView_(findOrder_(o.orderNo), { admin: true }) };
 }
 
 function api_adminRequestMaterials(req) {

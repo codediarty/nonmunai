@@ -404,6 +404,31 @@ body.chrome-admin { background: var(--paper-2); }
 .wk-msgs p { font-size: 13.5px; line-height: 1.6; padding: 8px 10px; border-radius: 10px; background: var(--pen-soft); color: var(--ink); overflow-wrap: anywhere; margin: 0; }
 .wk-msgs .badge { margin-right: 6px; }
 .wk-msgs small { color: var(--muted); }
+.wk-step h3 small { font-size: 12px; font-weight: 600; color: var(--muted); }
+.wk-req b small { font-weight: 500; }
+/* 요청 흐름(2026-12-03): 주문서 → 이어서 들어온 요청을 세로 줄 하나로 */
+.th-wrap { display: grid; gap: 8px; min-width: 0; }
+.th-sum { margin: 0; font-size: 13px; color: var(--muted); }
+.th-sum b { color: var(--ink); }
+.th-list { list-style: none; margin: 0; padding: 0 0 0 14px; display: grid; gap: 8px; border-left: 2px solid var(--rule); }
+.th { position: relative; padding: 8px 11px; border-radius: 10px; background: var(--paper-2); font-size: 13.5px; min-width: 0; }
+.th::before { content: ""; position: absolute; left: -20px; top: 14px; width: 10px; height: 10px; border-radius: 50%; background: var(--paper); border: 2px solid var(--rule); }
+.th-customer { background: var(--paper-2); }
+.th.is-open { background: var(--pen-soft); }
+.th-customer::before { border-color: #E0576A; }
+.th-order::before { border-color: var(--blue); }
+.th-admin { background: var(--paper-2); color: var(--ink-2); }
+.th-h { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-bottom: 4px; }
+.th-h time { font-size: 12.5px; color: var(--muted); }
+.th-new { font-style: normal; font-size: 11.5px; font-weight: 800; color: #C2410C; background: #FFF1E6; border-radius: 999px; padding: 1px 7px; }
+.th-t { margin: 0; white-space: normal; overflow-wrap: anywhere; line-height: 1.65; color: var(--ink); }
+.th-admin .th-t { color: var(--ink-2); }
+.th-file { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; }
+.th-file .fn { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+.th-file .fm { font-size: 12.5px; color: var(--muted); }
+.th-act { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.th-act small { font-size: 12px; }
+.th-card .th-list { padding-left: 16px; }
 .wk-foot { display: grid; gap: 10px; padding-top: 12px; border-top: 1px solid var(--rule-2); }
 .wk-drop { display: grid; gap: 3px; justify-items: center; text-align: center; border: 2px dashed var(--rule); border-radius: 12px; padding: 16px 14px; cursor: pointer; color: var(--ink-2); font-size: 14px; }
 .wk-drop small { font-size: 12.5px; color: var(--muted); font-weight: 500; }

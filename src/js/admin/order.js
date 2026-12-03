@@ -10,6 +10,7 @@ import { computeQuote, findItem, editLevelOfCode, includesFor, QUOTE_AMOUNTS, QU
 import { EXTRA_WORK, neededLevel } from '../app/edit-scope.js';
 import { statExtras } from '../app/stat-extras.js';
 import { unitLink } from '../app/pay-plan.js';
+import { threadHtml, bindThread } from './thread.js';
 
 export const SLOT = { manuscript: '기존 원고', materials: '참고 자료', toc: '목차', format: '양식', feedback: '피드백', questionnaire: '설문지', proposal: '연구계획서', data: '데이터', prevResult: '기존 분석', codebook: '변수 설명', other: '기타', result: '결과물' };
 // 결과물을 올리면 바로 전달·메일(파일 첨부)하지 않는 단계: 결제 전이거나 끝난 주문(2026-12-01)
@@ -155,7 +156,8 @@ ${this.statusCard()}
   tabHtml() {
     const o = this.o;
     if (this.tab === 'brief') {
-      return `<div class="ad-card"><div class="ad-card-h"><h2>작업지시문</h2><div><button class="btn btn-dark btn-xs" data-act="copyBrief">복사</button><button class="btn btn-ghost btn-xs" data-act="saveBrief">텍스트 파일</button></div></div>
+      return `<div class="ad-card th-card"><div class="ad-card-h"><h2>고객 요청 흐름</h2></div>${threadHtml(o)}</div>
+<div class="ad-card"><div class="ad-card-h"><h2>작업지시문</h2><div><button class="btn btn-dark btn-xs" data-act="copyBrief">복사</button><button class="btn btn-ghost btn-xs" data-act="saveBrief">텍스트 파일</button></div></div>
 <p class="hint">고객 이름과 연락처는 넣지 않았습니다. 외부 작업자나 AI 도구에 그대로 붙여 넣어도 됩니다.</p><pre class="ad-pre" id="briefText">${esc(workBrief(o))}</pre></div>
 <div class="ad-card"><h2>주문 내용</h2>${factsTable(orderFacts(o))}</div>`;
     }
@@ -343,6 +345,8 @@ ${extraBtns}
   bind() {
     const r = this.root;
     const o = this.o;
+    const th = r.querySelector('.th-card');
+    if (th) bindThread(th, o, (ord) => { if (ord && ord !== true) this.o = ord; this.render(); });
     r.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => { this.tab = b.dataset.tab; sessionStorage.setItem('nm:adtab', this.tab); this.render(); }));
     const memo = r.querySelector('#memo');
     memo.addEventListener('change', async () => { try { await aapi('adminSetMemo', { orderNo: o.orderNo, memo: memo.value }); toast('메모를 저장했습니다.'); o.memo = memo.value; } catch (e) { toast(e.message, { error: true }); } });

@@ -208,6 +208,7 @@ function orderView_(o, opts) {
     view.consents = data.consents || {};
     view.missingNow = missingMaterials_(o);
     view.messagesAll = msgs;
+    view.thread = requestThread_(o, msgs, files, history);
     view.deletedState = o.deletedState;
     view.workStartedAt = data.workStartedAt || '';
   } else {
@@ -424,9 +425,27 @@ function api_uploadFile(req) {
   var f = storeFile_(o, 'customer', slot, req.name, req.mime, req.data, 'customer');
   if (o.status !== 'draft') {
     addHistory_(o.orderNo, '', '', 'customer', '자료 추가: ' + f.name);
-    notifyOperatorDebounced_(o, '자료 추가', SLOT_LABEL[slot] + ' · ' + f.name);
+    // 여러 파일을 한 번에 올리는 화면은 batch로 보내고 다 올린 뒤 filesAdded로 한 번만 알린다(2026-12-03). 예전 화면은 파일마다(10분에 한 번)
+    if (!req.batch) notifyOperatorDebounced_(o, '자료 추가', SLOT_LABEL[slot] + ' · ' + f.name, { text: SLOT_LABEL[slot] + ' · ' + f.name });
   }
   return { file: f };
+}
+
+// 고객이 주문 조회 화면에서 파일을 다 올린 뒤 한 번(2026-12-03): 이번에 올린 파일 목록과 요청 흐름 전체를 운영자 메일 한 통으로
+function api_filesAdded(req) {
+  var o = requireOrder_(req);
+  if (o.status === 'draft' || o.deletedState) return { sent: false };
+  rateLimit_('filesAdded:' + o.orderNo, 20, 3600);
+  var cache = CacheService.getScriptCache();
+  var key = 'filesAddedAt:' + o.orderNo;
+  var sub = submittedAt_(o);
+  var since = Math.max(now_().getTime() - 30 * 60000, Number(cache.get(key) || 0), sub ? sub.getTime() : 0);
+  var fresh = filesFor_(o.orderNo).filter(function (f) { return f.kind === 'customer' && f.uploader === 'customer' && f.uploadedAt && f.uploadedAt.getTime() > since; });
+  if (!fresh.length) return { sent: false };
+  cache.put(key, String(now_().getTime()), 21600);
+  var list = fresh.map(function (f) { return (SLOT_LABEL[f.slot] || f.slot) + ' · ' + f.name; }).join('\n');
+  notifyOperator_(o, '자료 추가', fresh.length + '개 · ' + fresh[0].name, { text: list });
+  return { sent: true, files: fresh.length };
 }
 
 function api_deleteFile(req) {

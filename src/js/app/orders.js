@@ -9,7 +9,7 @@ import { esc, won } from '../core/render.js';
 import { $, $$, toast, url, modal } from '../ui/dom.js';
 
 const POLL_MS = 60000;
-const MSG_TYPE = { revision: '수정 요청', materials_done: '보완 자료 제출', question: '문의', reply: '답변', materials: '자료 요청', deletion: '삭제 요청', note: '안내' };
+const MSG_TYPE = { revision: '수정 요청', materials_done: '보완 자료 제출', question: '문의', reply: '답변', materials: '자료 요청', deletion: '삭제 요청', note: '안내', email: '메일로 보낸 요청' };
 const SLOTS_BY_SERVICE = {
   paper: ['manuscript', 'materials', 'toc', 'format', 'feedback', 'data', 'other'],
   survey: ['questionnaire', 'proposal', 'feedback', 'data', 'materials', 'other'],
@@ -443,7 +443,7 @@ ${o.allow.upload && o.status !== 'needs_materials' && !o.deleted ? `<details cla
       if (bad) { li.querySelector('b').className = 'bad'; li.querySelector('b').textContent = '불가'; toast(`${file.name}: ${bad}`, { error: true, ms: 6000 }); continue; }
       try {
         const data = await blobToBase64(file);
-        await api('uploadFile', { orderNo: this.no, token: this.token, slot, name: file.name, mime: file.type || 'application/octet-stream', data }, { retries: 2, timeoutMs: 180000 });
+        await api('uploadFile', { orderNo: this.no, token: this.token, slot, name: file.name, mime: file.type || 'application/octet-stream', data, batch: true }, { retries: 2, timeoutMs: 180000 });
         li.querySelector('b').className = 'ok'; li.querySelector('b').textContent = '완료';
         ok++;
       } catch (e) {
@@ -452,6 +452,8 @@ ${o.allow.upload && o.status !== 'needs_materials' && !o.deleted ? `<details cla
       }
     }
     this.busy = false;
+    // 다 올린 뒤 담당자에게 한 번만 알림(파일 목록과 지금까지의 요청을 한 메일에). 실패해도 업로드는 그대로
+    if (ok) { try { await api('filesAdded', { orderNo: this.no, token: this.token }, { retries: 1 }); } catch { /* 알림 실패는 무시 */ } }
     if (ok) { toast(`${ok}개 파일을 올렸습니다.`); await this.refresh(); this.render(); }
   }
 }

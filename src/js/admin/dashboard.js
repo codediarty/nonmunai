@@ -7,6 +7,7 @@ import { confirmReceived, markSent, changeEta } from './pay.js';
 import { SLOT, mailResultText } from './order.js';
 import { orderFacts } from '../app/order-view.js';
 import { blobToBase64, base64ToBlob, saveBlob, fmtSize } from '../app/files.js';
+import { threadHtml, bindThread } from './thread.js';
 
 const KIND = {
   pay: '결제 확인', late: '예정일 지남', today: '오늘 전달', ledger: '장부 확인', quote: '견적 보내기', msg: '새 메시지',
@@ -196,10 +197,10 @@ function workCard(x, i) {
 ${files.length ? `<ul class="wk-files">${files.map((f) => `<li><span class="badge">${esc(SLOT[f.slot] || f.slot)}</span><span class="fn" title="${esc(f.name)}">${esc(f.name)}</span><span class="fm">${fmtSize(f.size)}</span><button class="btn btn-soft btn-xs" type="button" data-wk="dl" data-file="${esc(f.id)}">받기</button></li>`).join('')}</ul>` : '<p class="wk-none">고객이 올린 파일이 없어요.</p>'}
 ${links.length ? `<ul class="wk-links">${links.map((l) => `<li><span class="badge">${esc(SLOT[l.slot] || l.slot || '링크')}</span><a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.url)}</a></li>`).join('')}</ul>` : ''}
 <div class="wk-row">${files.length > 1 ? '<button class="btn btn-dark btn-xs" type="button" data-wk="zip">모두 받기(zip)</button>' : ''}<button class="btn btn-ghost btn-xs" type="button" data-brief="${esc(x.orderNo)}">작업지시문 복사</button></div></section>
-<section class="wk-step"><h3><i>2</i>요청 사항</h3>
+<section class="wk-step"><h3><i>2</i>요청 사항<small>주문서와 이어서 들어온 요청</small></h3>
 ${facts.length ? `<dl class="wk-facts">${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v || '-')}</dd></div>`).join('')}</dl>` : ''}
-${req ? `<div class="wk-req${req.length > 220 ? ' is-long' : ''}"><b>고객이 적은 요청</b><p class="wk-req-t">${esc(req)}</p>${req.length > 220 ? '<button class="ad-link wk-more" type="button" data-wk="more">전체 보기</button>' : ''}</div>` : '<p class="wk-none">따로 적은 요청은 없어요.</p>'}
-${msgs.length ? `<div class="wk-msgs">${msgs.map((m) => `<p><span class="badge badge-pen">${esc(MSG_TYPE[m.type] || m.type)}</span>${esc(m.text)} <small>${fmtAt(m.at)}</small></p>`).join('')}</div>` : ''}</section>
+${req ? `<div class="wk-req${req.length > 220 ? ' is-long' : ''}"><b>주문서에 적은 요청 <small>${fmtAt(x.createdAt)}</small></b><p class="wk-req-t">${esc(req)}</p>${req.length > 220 ? '<button class="ad-link wk-more" type="button" data-wk="more">전체 보기</button>' : ''}</div>` : '<p class="wk-none">주문서에 따로 적은 요청은 없어요.</p>'}
+${x.thread ? threadHtml(x, { withOrder: false }) : (msgs.length ? `<div class="wk-msgs">${msgs.map((m) => `<p><span class="badge badge-pen">${esc(MSG_TYPE[m.type] || m.type)}</span>${esc(m.text)} <small>${fmtAt(m.at)}</small></p>`).join('')}</div>` : '')}</section>
 </div>
 <div class="wk-foot"><h3><i>3</i>결과물 올리고 보내기</h3>
 <div class="wk-drop" data-wk="pick" role="button" tabindex="0"><b>여기에 결과물을 끌어 놓거나 눌러서 고르세요</b><small>올리면 ${esc(x.name || '고객')}님${x.email ? `(${esc(x.email)})` : ''}에게 파일을 첨부한 메일이 가고 전달 완료로 바뀌어요</small></div>
@@ -225,6 +226,7 @@ function bindWork(root, queue, reload) {
       else if (act === 'more') { const box = card.querySelector('.wk-req'); const open = box.classList.toggle('is-open'); b.textContent = open ? '접기' : '전체 보기'; }
       else if (act === 'pick') { target = { card, x }; pick.click(); }
     }));
+    bindThread(card, x, () => reload());
     const drop = card.querySelector('.wk-drop');
     drop.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); drop.click(); } });
     drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('is-over'); });

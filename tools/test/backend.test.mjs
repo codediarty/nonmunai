@@ -1048,3 +1048,109 @@ t('대시보드 작업할 주문: 의뢰인 파일, 주문서 요청, 답하지 
   const dl = x.ok('adminDownloadFile', { adminToken: token, orderNo: r.orderNo, fileId: w.files.customer[0].id });
   assert.equal(dl.data, DOCX);
 });
+
+t('요청 흐름: 주문서 다음의 고객 문의, 여러 파일(알림 한 번), 메일로 받은 요청·첨부, 운영자 답장을 시간순으로 이어서 보여 주고 알림 메일에도 전부', () => {
+  const x = makeEnv({ now: '2026-12-03T14:47:00+09:00' });
+  const token = x.login();
+  const input = { common: { fieldId: 'admin', fieldText: '행정학', title: '재난안전 행정의 예방 중심 정책 전환', keywords: [], method: 'auto', due: '', request: '논문 양식: 40자 25행, 한글, 각주 9p' }, paper: { typeId: 'bachelor', task: 'full', pages: 30 }, addons: {} };
+  const q = computeQuote(DEFAULT_CATALOG, { service: 'paper', paper: input.paper, addons: input.addons });
+  const r = x.ok('createOrder', { service: 'paper', input, contact: CONTACT, pin: '2468', consents: CONSENTS, design: { title: input.common.title }, clientQuote: { total: q.total } });
+  const auth = { orderNo: r.orderNo, token: r.token };
+  x.ok('uploadFile', { ...auth, slot: 'materials', name: '처음 낸 자료.docx', mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', data: DOCX });
+  x.ok('submitOrder', auth);
+  x.ok('claimPayment', { ...auth, method: 'skkc', payerName: CONTACT.name });
+  x.env.clock.advance(10 * 60000);
+  x.ok('addMessage', { ...auth, type: 'question', text: 'AI 유사도나 표절률도 검사해서 보내 주시나요?' });
+  x.env.clock.advance(3 * 60000);
+  const before = x.env.state.mails.length;
+  x.ok('uploadFile', { ...auth, slot: 'other', name: '연구계획서 수정본.docx', mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', data: DOCX, batch: true });
+  x.ok('uploadFile', { ...auth, slot: 'other', name: '교수님 메모.pdf', mime: 'application/pdf', data: PDF, batch: true });
+  assert.equal(x.env.state.mails.length, before, '파일마다 운영자 메일을 보내면 안 됨(batch)');
+  const fa = x.ok('filesAdded', auth);
+  assert.equal(fa.sent, true);
+  assert.equal(fa.files, 2);
+  assert.equal(x.ok('filesAdded', auth).sent, false, '같은 파일을 두 번 알림');
+  const fileMails = x.env.state.mails.slice(before).filter((m) => /자료 추가/.test(m.subject));
+  assert.equal(fileMails.length, 1, '자료 추가 메일은 한 통');
+  const fm = fileMails[0];
+  assert.ok(fm.subject.includes(CONTACT.name), fm.subject);
+  assert.equal(fm.replyTo, CONTACT.email);
+  for (const s of ['고객이 올린 자료', '연구계획서 수정본.docx', '교수님 메모.pdf', '요청 사항', '논문 양식: 40자 25행', '주문서 다음에 들어온 요청 3건(시간순)', 'AI 유사도나 표절률도', '새로 온 내용']) assert.ok(fm.htmlBody.includes(s), `자료 추가 메일에 '${s}' 없음`);
+  assert.ok(!fm.htmlBody.includes('처음 낸 자료.docx</td>') || fm.htmlBody.indexOf('주문서 다음에 들어온 요청') > 0);
+  // 메일로 받은 요청 붙이기: 관리자만, 내용이나 파일이 있어야
+  x.fail('adminAddRequest', { orderNo: r.orderNo, text: '권한 없음' }, 'admin_required');
+  x.fail('adminAddRequest', { adminToken: token, orderNo: r.orderNo, text: '  ' }, 'invalid');
+  x.env.clock.advance(5 * 60000);
+  const mailsBefore = x.env.state.mails.length;
+  const got = new Date(Date.parse('2026-12-03T15:03:00+09:00')).toISOString();
+  const add = x.ok('adminAddRequest', { adminToken: token, orderNo: r.orderNo, text: '3장에 노스탤지어 사례 연구 5개를 꼭 넣어 주세요.\n국내 논문 비중을 크게요.', receivedAt: got, files: [{ name: '학교 양식.hwp', mime: 'application/x-hwp', data: DOCX }] });
+  assert.equal(x.env.state.mails.length, mailsBefore, '메일로 받은 요청을 붙여도 고객·운영자에게 메일을 보내지 않음');
+  const th = add.order.thread;
+  assert.deepEqual(th.map((v) => v.label), ['추가 요청·문의', '자료 추가', '자료 추가', '메일로 받은 요청', '메일로 받은 자료']);
+  assert.ok(th.every((v, k) => k === 0 || String(th[k - 1].at) <= String(v.at)), '시간순이 아님');
+  assert.equal(th[3].at, '2026-12-03T15:03:00+09:00', '받은 때를 적으면 그 시각으로');
+  assert.equal(th[4].name, '학교 양식.hwp');
+  assert.ok(th[4].fileId);
+  assert.ok(!th.some((v) => v.name === '처음 낸 자료.docx'), '주문서와 함께 낸 자료는 흐름에 넣지 않음');
+  // 대시보드 작업할 주문에도 같은 흐름, 메일로 받은 요청은 '답하지 않은 메시지'로 세지 않음
+  const d = x.ok('adminDashboard', { adminToken: token });
+  const w = d.queue.find((v) => v.orderNo === r.orderNo);
+  assert.ok(w, '작업할 주문에 없음');
+  assert.deepEqual(w.thread.map((v) => v.label), th.map((v) => v.label));
+  assert.ok(!d.unread.some((u) => /노스탤지어/.test(u.text)), '붙인 메일이 답하지 않은 메시지로 잡힘');
+  assert.ok(d.unread.some((u) => /AI 유사도/.test(u.text)));
+  // 운영자 답장도 흐름에, 고객이 또 물으면 알림 메일에 지금까지 전부 + 새로 온 내용 표시
+  x.ok('adminSendMessage', { adminToken: token, orderNo: r.orderNo, text: 'AI 유사도 검사는 포함되지 않지만 표절 점검은 해 드려요.' });
+  x.env.clock.advance(60000);
+  const m2 = x.env.state.mails.length;
+  x.ok('addMessage', { ...auth, type: 'question', text: '목차는 서론-본론-결론으로 부탁드려요.' });
+  const ask = x.env.state.mails.slice(m2).find((m) => /고객 문의/.test(m.subject));
+  assert.ok(ask, '고객 문의 메일 없음');
+  for (const s of ['주문서 다음에 들어온 요청 7건(시간순)', 'AI 유사도나 표절률도', '연구계획서 수정본.docx', '3장에 노스탤지어 사례 연구 5개', '학교 양식.hwp', '운영자 답장', '목차는 서론-본론-결론으로', '새로 온 내용']) assert.ok(ask.htmlBody.includes(s), `고객 문의 메일에 '${s}' 없음`);
+  assert.ok(ask.htmlBody.indexOf('3장에 노스탤지어') < ask.htmlBody.lastIndexOf('목차는 서론-본론-결론으로'), '흐름이 시간순이 아님');
+  // 관리자 주문 화면에도 흐름, 고객 화면에는 흐름 없이 본인 메시지만(메일로 보낸 요청 포함)
+  const ao = x.ok('adminGetOrder', { adminToken: token, orderNo: r.orderNo }).order;
+  assert.equal(ao.thread.length, 7);
+  assert.equal(ao.thread[5].label, '운영자 답장');
+  const co = x.ok('getOrder', auth).order;
+  assert.equal(co.thread, undefined, '고객 화면에 관리자용 흐름이 나감');
+  assert.ok(co.messages.some((m) => m.type === 'email' && /노스탤지어/.test(m.text)));
+  // 예전 화면(batch 없이 올림)은 파일마다 알림(10분에 한 번)
+  x.env.clock.advance(11 * 60000);
+  const m3 = x.env.state.mails.length;
+  x.ok('uploadFile', { ...auth, slot: 'other', name: '예전 화면.docx', mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', data: DOCX });
+  assert.equal(x.env.state.mails.slice(m3).filter((m) => /자료 추가/.test(m.subject)).length, 1);
+});
+
+t('요청 흐름: 주문서를 내기 전(작성 중) 파일은 흐름에 없고 filesAdded도 알리지 않음', () => {
+  const x = makeEnv();
+  const r = paperOrder(x);
+  const auth = { orderNo: r.orderNo, token: r.token };
+  x.ok('uploadFile', { ...auth, slot: 'materials', name: '작성 중 자료.docx', mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', data: DOCX, batch: true });
+  assert.equal(x.ok('filesAdded', auth).sent, false);
+  x.ok('submitOrder', auth);
+  const token = x.login();
+  const o = x.ok('adminGetOrder', { adminToken: token, orderNo: r.orderNo }).order;
+  assert.deepEqual(o.thread, []);
+  const mail = x.env.state.mails.find((m) => /신규 주문/.test(m.subject));
+  assert.ok(mail && !mail.htmlBody.includes('주문서 다음에 들어온 요청'), '추가 요청이 없으면 흐름 칸을 넣지 않음');
+});
+
+t('메일로 받은 요청 붙이기: 받은 때가 주문서보다 앞이어도 첨부까지 흐름 맨 앞에, 미래·너무 옛날 시각은 붙인 시각으로', () => {
+  const x = makeEnv({ now: '2026-12-03T17:15:00+09:00' });
+  const token = x.login();
+  const r = paperOrder(x);
+  x.ok('submitOrder', { orderNo: r.orderNo, token: r.token });
+  x.env.clock.advance(30 * 60000);
+  const early = new Date(Date.parse('2026-12-03T16:50:00+09:00')).toISOString();
+  const a = x.ok('adminAddRequest', { adminToken: token, orderNo: r.orderNo, text: '주문 전에 보낸 메일입니다.', receivedAt: early, files: [{ name: '미리 보낸 양식.pdf', mime: 'application/pdf', data: PDF }] }).order;
+  assert.deepEqual(a.thread.map((v) => v.label), ['메일로 받은 요청', '메일로 받은 자료']);
+  assert.equal(a.thread[0].at, '2026-12-03T16:50:00+09:00');
+  const future = new Date(Date.parse('2026-12-04T09:00:00+09:00')).toISOString();
+  const b = x.ok('adminAddRequest', { adminToken: token, orderNo: r.orderNo, text: '미래 시각', receivedAt: future }).order;
+  assert.equal(b.thread[b.thread.length - 1].at, '2026-12-03T17:45:00+09:00', '미래 시각은 붙인 시각으로');
+  const old = new Date(Date.parse('2026-11-20T09:00:00+09:00')).toISOString();
+  const c = x.ok('adminAddRequest', { adminToken: token, orderNo: r.orderNo, text: '너무 옛날', receivedAt: old }).order;
+  assert.equal(c.thread[c.thread.length - 1].text, '너무 옛날');
+  assert.equal(c.thread[c.thread.length - 1].at, '2026-12-03T17:45:00+09:00', '주문 하루 전보다 앞선 시각은 붙인 시각으로');
+});

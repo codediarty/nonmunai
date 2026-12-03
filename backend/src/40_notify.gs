@@ -107,7 +107,7 @@ function orderCard_(o, extraRows) {
 }
 
 // 고객 안내 메일: 더 알려 줄 내용은 답장으로(답장은 설정의 replyTo, 운영 메일로 간다)
-var REPLY_INVITE = '<p style="color:#4A5468;font-size:14px">학교 양식, 교수님 의견처럼 더 알려 주실 내용이 생기면 이 메일에 답장해 주세요. 담당자에게 바로 전달됩니다.</p>';
+var REPLY_INVITE = '<p style="color:#4A5468;font-size:14px">학교 양식, 교수님 의견처럼 더 알려 주실 내용이 생기면 이 메일에 답장해 주세요. 주문 확인 화면의 메시지로 보내셔도 됩니다. 처음 주문서에 이어 붙여 담당자가 한 번에 확인합니다.</p>';
 
 function mailCustomer_(o, kind, extra) {
   extra = extra || {};
@@ -257,8 +257,26 @@ function mailSection_(title, rows) {
     }).join('') + '</table>';
 }
 
+// 주문서 다음에 들어온 요청 전체(2026-12-03): 고객 문의·메일로 받은 요청·추가 자료·운영자 답장을 시간순으로.
+// newest면 마지막 고객 항목에 '새로 온 내용' 표시. 어느 알림 메일을 열어도 지금까지의 요청이 한 번에 보이게
+function threadMailHtml_(o, newest) {
+  var th = [];
+  try { th = requestThread_(o); } catch (e) { th = []; }
+  if (!th.length) return '';
+  var lastCustomer = -1;
+  th.forEach(function (t, k) { if (t.from !== 'admin') lastCustomer = k; });
+  var rows = th.map(function (t, k) {
+    var when = Utilities.formatDate(toDate_(t.at) || now_(), TZ, 'M/d HH:mm');
+    var mark = newest && k === lastCustomer ? ' <span style="padding:1px 7px;border-radius:999px;background:#FFF1E6;color:#C2410C;font-size:12px;font-weight:800">새로 온 내용</span>' : '';
+    var who = t.from === 'admin' ? '<span style="color:#6B7487">' + escHtml_(t.label) + '</span>' : '<b>' + escHtml_(t.label) + '</b>';
+    return [when, who + mark + '<br>' + escHtml_(t.text).replace(/\n/g, '<br>')];
+  });
+  return mailSection_('주문서 다음에 들어온 요청 ' + th.length + '건(시간순)', rows);
+}
+
 // 주문 한 건의 고객 정보·의뢰 내용·요청 사항·주문 정보(운영자에게만 보내는 메일용)
-function orderDetailHtml_(o) {
+function orderDetailHtml_(o, opts) {
+  opts = opts || {};
   var data = {};
   try { data = orderData_(o) || {}; } catch (e) { data = {}; }
   var i = data.input || {};
@@ -316,27 +334,30 @@ function orderDetailHtml_(o) {
   put(ord, '상태', STATUS[o.status] || o.status);
   if (o.createdAt) put(ord, '접수', Utilities.formatDate(o.createdAt instanceof Date ? o.createdAt : new Date(o.createdAt), TZ, 'yyyy-MM-dd HH:mm'));
   if ((q.lines || []).length > 1) ord.push(['견적', (q.lines || []).map(function (l) { return escHtml_(l.name + (l.note ? ' (' + l.note + ')' : '') + ': ' + (l.pending ? '견적' : won(l.amount))); }).join('<br>')]);
-  return mailSection_('고객 정보', who) + mailSection_('의뢰 내용', job) + mailSection_('요청 사항', req) + mailSection_('주문·결제', ord);
+  return mailSection_('고객 정보', who) + mailSection_('의뢰 내용', job) + mailSection_('요청 사항', req) + threadMailHtml_(o, !!opts.newest) + mailSection_('주문·결제', ord);
 }
 
 // 고객이 주문 페이지에서 보낸 메시지: 전문을 맨 위에 싣고 주문 정보 전체를 함께 보낸다(2026-11-24)
 var MESSAGE_EVENTS = { '고객 문의': 1, '보완 자료 제출': 1, '수정 요청': 1 };
+// 고객이 주문서를 낸 뒤 올린 자료(2026-12-03): 파일 목록을 맨 위에, 주문 정보와 요청 흐름 전체를 함께
+var FILE_EVENTS = { '자료 추가': 1 };
 
 // 운영자 메일의 답장 주소는 고객 이메일: 받은 메일에 바로 답장하면(결과물 첨부 등) 고객에게 간다(2026-11-24)
 function notifyOperator_(o, event, detail, opts) {
   opts = opts || {};
   var amount = o.amount ? won(o.amount) : '';
   var msg = !!MESSAGE_EVENTS[event];
-  var full = !!REQUEST_EVENTS[event] || msg;
+  var fileEv = !!FILE_EVENTS[event];
+  var full = !!REQUEST_EVENTS[event] || msg || fileEv;
   var reply = o.email && isEmail_(String(o.email)) && !o.deletedState ? String(o.email) : '';
   var subject = full
-    ? '[논문AI] ' + event + ' · ' + (o.name || '고객') + ' · ' + String(o.productName || o.summary || '').slice(0, 40) + (amount && !msg ? ' · ' + amount : '')
+    ? '[논문AI] ' + event + ' · ' + (o.name || '고객') + ' · ' + String(o.productName || o.summary || '').slice(0, 40) + (amount && !msg && !fileEv ? ' · ' + amount : '')
     : '[논문AI] ' + event + (amount ? ' ' + amount : '') + ' · ' + (o.summary || o.productName || '').slice(0, 40);
-  var said = msg && opts.text
-    ? '<p style="margin:0 0 6px;font-size:13px;font-weight:800;color:#2346E8">고객이 보낸 내용</p><div style="padding:14px 16px;border-left:3px solid #2346E8;border-radius:8px;background:#F4F6FE;color:#0F1B3D;font-size:15px;line-height:1.75">' + escHtml_(String(opts.text)).replace(/\n/g, '<br>') + '</div>'
+  var said = (msg || fileEv) && opts.text
+    ? '<p style="margin:0 0 6px;font-size:13px;font-weight:800;color:#2346E8">' + (fileEv ? '고객이 올린 자료' : '고객이 보낸 내용') + '</p><div style="padding:14px 16px;border-left:3px solid #2346E8;border-radius:8px;background:#F4F6FE;color:#0F1B3D;font-size:15px;line-height:1.75">' + escHtml_(String(opts.text)).replace(/\n/g, '<br>') + '</div>'
     : '<p>' + escHtml_(detail || '') + '</p>';
   var replyNote = reply ? '<p style="margin:0 0 14px;padding:10px 14px;border-radius:10px;background:#F2F4F8;font-size:13px;line-height:1.6;color:#4A5468">이 메일에 답장하면 주문자(' + escHtml_(reply) + ')에게 바로 갑니다. 결과물 파일을 첨부해 답장으로 보내도 됩니다.</p>' : '';
-  var html = mailLayout_(event, replyNote + said + (full ? orderDetailHtml_(o) + '<p style="margin-top:18px;font-size:13px;color:#6B7487">연구 설계와 목차 초안이 담긴 작업지시문은 관리자 화면에서 볼 수 있습니다.</p>' : ''), {
+  var html = mailLayout_(event, replyNote + said + (full ? orderDetailHtml_(o, { newest: msg || fileEv }) + '<p style="margin-top:18px;font-size:13px;color:#6B7487">주문서와 이어서 들어온 요청은 관리자 화면에서도 한 줄로 이어서 볼 수 있습니다. 연구 설계와 목차 초안이 담긴 작업지시문도 관리자 화면에 있습니다.</p>' : ''), {
     card: full ? null : [['주문번호', escHtml_(o.orderNo)], ['고객', escHtml_(o.name) + ' · ' + escHtml_(o.phone) + (o.email ? ' · ' + escHtml_(o.email) : '')], ['상품', escHtml_(o.productName)], ['금액', amount || '견적 전'], ['상태', escHtml_(STATUS[o.status] || '')]],
     button: { label: '관리자 화면에서 보기', url: adminLink_(o) },
   });
@@ -358,12 +379,12 @@ function notifyUnlinkedPayment_(orderNo, o, amount, label, payer) {
   pushNtfy_('논문AI 결제 완료 알림', won(amount) + ' · ' + (payer.name || '') + ' · 주문 연결 확인 필요', o ? adminLink_(o) : siteUrl_() + '/admin/');
 }
 
-function notifyOperatorDebounced_(o, event, detail) {
+function notifyOperatorDebounced_(o, event, detail, opts) {
   var cache = CacheService.getScriptCache();
   var key = 'notify:' + o.orderNo + ':' + event;
   if (cache.get(key)) return;
   cache.put(key, '1', 600);
-  notifyOperator_(o, event, detail);
+  notifyOperator_(o, event, detail, opts);
 }
 
 function pushNtfy_(title, message, click) {

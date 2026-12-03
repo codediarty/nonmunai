@@ -69,3 +69,22 @@ t('작업지시문: 요청 원문을 위에, 빠진 정보와 분량 기준 점�
   for (const s of ['받을 파일: 워드(docx)', '■ 확인할 것과 기본 처리', '일반 학위논문 형식(APA 7판)', '공백 포함 16,000자 이상', '11월 27일(금)까지', '목차는 5장으로요']) assert.ok(b.includes(s), `작업지시문에 '${s}' 없음`);
   for (const s of ['추테스트', '010-5555-6666', 'cust@example.com']) assert.ok(!b.includes(s), `작업지시문에 개인정보 '${s}'가 들어감`);
 });
+
+t('작업지시문: 주문서 다음에 들어온 요청(문의·추가 자료·메일로 받은 요청·운영자 답장)을 시간순으로 이어 싣고 개인정보는 지움', () => {
+  const o = order();
+  o.thread = [
+    { at: '2026-12-03T14:58:19+09:00', kind: 'msg', from: 'customer', type: 'question', label: '추가 요청·문의', text: 'AI 유사도도 검사해 주시나요? 연락은 010-5555-6666으로' },
+    { at: '2026-12-03T17:18:57+09:00', kind: 'file', from: 'customer', type: 'file', label: '자료 추가', text: '기타 자료 · 졸업논문 연구계획서 (수정본).hwp', name: '졸업논문 연구계획서 (수정본).hwp', size: 81920 },
+    { at: '2026-12-03T17:40:00+09:00', kind: 'msg', from: 'customer', type: 'email', label: '메일로 받은 요청', text: '3장에 사례 연구 논문 5개를 꼭 넣어 주세요.\n국내 논문 위주로요.' },
+    { at: '2026-12-03T18:00:00+09:00', kind: 'msg', from: 'admin', type: 'reply', label: '운영자 답장', text: '네, 반영할게요.' },
+  ];
+  const b = workBrief(o);
+  assert.ok(b.includes('■ 주문서 다음에 들어온 요청(4건, 시간순: 아래가 최신)'), b);
+  assert.ok(b.includes('12/3 14:58 [추가 요청·문의]'));
+  assert.ok(b.includes('[자료 추가] 기타 자료 · 졸업논문 연구계획서 (수정본).hwp'));
+  assert.ok(b.includes('[메일로 받은 요청] 3장에 사례 연구 논문 5개를 꼭 넣어 주세요. / 국내 논문 위주로요.'));
+  assert.ok(b.indexOf('[메일로 받은 요청]') < b.indexOf('[운영자 답장]'));
+  assert.ok(b.includes('나중에 들어온 요청을 따릅니다'));
+  assert.ok(!b.includes('010-5555-6666'), '연락처가 작업지시문에 남음');
+  assert.ok(!b.includes('■ 고객이 보낸 메시지'), '흐름이 있으면 예전 메시지 칸은 빼야 함');
+});

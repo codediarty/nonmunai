@@ -49,6 +49,7 @@ const TITLES = {
   43: '설문조사·통계분석도 한 화면 주문(단계·조회 비밀번호 없이), 기본 금액에 없는 일은 안내만, 상품 둘 이상인 결제는 1,000원 단위 상품 하나로',
   44: '관리자 결제 장부: 실제 받은 금액으로 결제 확인, 잘못 잡힌 결제 정정, 따로 보낸 주문 전달 완료, 받은 날 기준 돈 요약, 비밀번호 8자',
   45: "운영자 입구(홈 '참고문헌 100% 실존 검증' 4번), 메일 확인 코드로 비밀번호 새로 정하기, 결과물을 올리면 바로 파일 첨부 메일",
+  46: '요청 흐름: 주문서 다음의 문의·추가 자료·메일로 받은 요청을 대시보드·주문 화면·작업지시문·알림 메일에서 한 줄로',
   37: '실제 응답자 개인정보 비식별화 안내', 38: '제출·게재·유의성 보장 문구 없음', 39: '파일 보관 만료 및 접근 통제 테스트', 40: '관리자 가격 변경 시 신규 주문 가격 반영, 기존 주문 가격 유지',
 };
 // 같은 항목을 서버·계산 쪽에서 나눠 확인하는 기존 단위·API 테스트(node tools/test/run-all.mjs)
@@ -63,6 +64,7 @@ const BACKEND = {
   43: 'statextras: 요청에서 매개·조절·구조방정식 읽기, payplan: 1,000원 단위 상품 수량',
   44: 'backend: 받은 금액 확인·남은 금액, 장부 정정(받지 않음·받음·주문 금액), 대시보드 돈 요약·장부 확인, 따로 보낸 주문, 비밀번호 8자·초기화',
   45: 'backend: 전달 메일 첨부(새 파일만·용량 초과·끄기), 확인 코드로 비밀번호 새로 정하기(5번 틀림·15분 만료·요청 제한)',
+  46: 'backend: 요청 흐름(시간순·주문서 전 자료 제외·메일로 받은 요청은 미답변 아님), 여러 파일 알림 한 통, 알림 메일에 흐름 전부, brief: 작업지시문에 흐름',
 };
 const results = [];
 const pageErrors = [];
@@ -2828,6 +2830,79 @@ h.getElementById('pay').addEventListener('click', function () { setTimeout(funct
     eq(m.length, 1, '고객 전달 메일 수(보냄 또는 대기)');
     eq((await getOrder(x)).files.results.length, 1, '고객 화면 결과물 수');
   });
+
+  /* ---------------------------------------------------------------- 46: 요청 흐름(2026-12-03 운영자 요청 '추가사항도 쭉 이어지게 붙여서 하나로') */
+  let F = null;
+  await check(46, '고객이 주문 화면에서 자료를 여러 개 올리면 운영자 메일은 한 통(파일마다 보내지 않음)', async () => {
+    F = await paidOrder({ input: paperIn({ title: 'E2E 흐름 주제', request: 'E2E 흐름 주문서 요청: 각주는 9p' }), contact: { name: 'E2E흐름고객', email: mail('flow'), phone: '010-3999-4999' } });
+    await api('addMessage', { orderNo: F.orderNo, token: F.token, type: 'question', text: 'E2E 흐름 문의: AI 유사도도 봐 주시나요?' });
+    const count = async () => { const d = await devInfo(true); return [...d.mails, ...d.queued].filter((v) => /자료 추가 · E2E흐름고객/.test(v.subject)).length; };
+    const n0 = await count();
+    await withCtx({}, async (p) => {
+      await p.goto(ordersUrl(F));
+      await p.waitForSelector('details.af-more');
+      await p.click('details.af-more summary');
+      await p.setInputFiles('#addFile', [docx('E2E_흐름_수정본.docx', 2100), pdf('E2E_흐름_메모.pdf')]);
+      await toast(p, '2개 파일을 올렸습니다');
+    });
+    eq(await count() - n0, 1, '자료 추가 운영자 메일 수');
+  });
+
+  await check(46, '대시보드 카드와 주문 화면: 주문서 다음의 문의·추가 자료가 한 줄로 이어지고, 메일로 받은 내용 붙이기로 메일 요청·첨부를 이어 붙임(고객 메일 없음)', async () => {
+    ok(F, '앞 확인의 주문 없음');
+    const custMails = async () => { const d = await devInfo(true); return [...d.mails, ...d.queued].filter((v) => v.to.includes(F.contact.email)).length; };
+    const c0 = await custMails();
+    await withCtx({ admin: true }, async (ap) => {
+      await ap.goto(`${BASE}/admin/#`);
+      const card = `.wk[data-no="${F.orderNo}"]`;
+      await ap.waitForSelector(card);
+      let t = await text(ap, card);
+      has(t, 'E2E 흐름 주문서 요청: 각주는 9p', '주문서 요청');
+      has(t, '들어온 요청 3건', '흐름 건수');
+      const tl = await text(ap, `${card} .th-list`);
+      ok(tl.indexOf('E2E 흐름 문의') >= 0 && tl.indexOf('E2E 흐름 문의') < tl.indexOf('E2E_흐름_수정본.docx'), `문의가 추가 자료보다 먼저(시간순): ${tl.slice(0, 200)}`);
+      const got = await downloadVia(ap, `${card} [data-th-dl]`);
+      ok(/E2E_흐름_(수정본|메모)/.test(got.name), `흐름에서 받은 파일 이름: ${got.name}`);
+      await ap.click(`${card} [data-th-mail]`);
+      await ap.waitForSelector('.modal #mrText');
+      await ap.click('.modal [data-ok]');
+      await toast(ap, '메일 내용을 붙여 넣거나');
+      await ap.fill('#mrText', 'E2E 메일 요청: 3장에 사례 연구 5개를 꼭 넣어 주세요.');
+      await ap.setInputFiles('#mrFiles', [docx('E2E_메일첨부.docx', 1900)]);
+      has(await text(ap, '#mrPicked'), 'E2E_메일첨부.docx', '고른 첨부 표시');
+      await ap.click('.modal [data-ok]');
+      await toast(ap, '이 주문에 이어 붙였어요');
+      await waitText(ap, card, 'E2E 메일 요청: 3장에 사례 연구 5개');
+      t = await text(ap, card);
+      has(t, 'E2E_메일첨부.docx', '메일 첨부');
+      has(t, '들어온 요청 5건', '붙인 뒤 흐름 건수');
+      has(t, '메일로 받은 요청', '메일 요청 표시');
+      await noHScroll(ap, '대시보드 흐름');
+      await ap.evaluate(() => { try { sessionStorage.setItem('nm:adtab', 'brief'); } catch { /* 무시 */ } });
+      await ap.goto(`${BASE}/admin/#order=${F.orderNo}`);
+      await ap.waitForSelector('.th-card');
+      const th = await text(ap, '.th-card');
+      has(th, '주문서', '주문서 줄');
+      ok(th.indexOf('E2E 흐름 주문서 요청') < th.indexOf('E2E 메일 요청'), '주문서가 맨 앞');
+      const brief = await text(ap, '#briefText');
+      has(brief, '주문서 다음에 들어온 요청(5건', '작업지시문의 흐름');
+      has(brief, '[메일로 받은 요청] E2E 메일 요청', '작업지시문의 메일 요청');
+      await noHScroll(ap, '주문 화면 흐름');
+    });
+    eq(await custMails(), c0, '메일로 받은 내용을 붙였는데 고객에게 메일이 감');
+    const o = await adminOrder(F.orderNo);
+    eq(o.thread.length, 5, '서버 흐름 건수');
+    ok(o.files.customer.some((f) => f.name === 'E2E_메일첨부.docx'), '메일 첨부가 고객 자료에 없음');
+  });
+
+  await check(46, '요청 흐름이 긴 카드도 휴대전화 화면에서 가로로 넘치지 않음', async () => withCtx({ admin: true, mobile: true }, async (ap) => {
+    const x = await paidOrder({ input: paperIn({ title: 'E2E 모바일 흐름 주제', request: 'E2E 모바일 흐름 요청' }) });
+    await api('addMessage', { orderNo: x.orderNo, token: x.token, type: 'question', text: `E2E_긴_문의_${'가나다라마바사아자차카타파하'.repeat(12)}` });
+    await adminApi('adminAddRequest', { orderNo: x.orderNo, text: 'E2E 모바일 메일 요청', files: [{ name: 'E2E_아주_긴_메일_첨부_파일_이름_모바일_확인용_자료입니다.docx', mime: MIME.docx, data: B64(zipBytes(1500, 4)) }] });
+    await ap.goto(`${BASE}/admin/#`);
+    await ap.waitForSelector(`.wk[data-no="${x.orderNo}"] .th-list`);
+    await noHScroll(ap, '모바일 대시보드 흐름');
+  }));
 }
 
 /* =================================================================== 39: 시계를 앞당기는 확인(마지막) */

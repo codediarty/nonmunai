@@ -878,6 +878,39 @@ function markMessagesDone_(orderNo) {
   invalidate_('messages');
 }
 
+/* ------------------------------------------------------------------ 요청 흐름 */
+// 주문서 다음에 들어온 요청(2026-12-03 운영자 요청 '추가사항도 쭉 이어지게 붙여서 하나로'):
+// 고객 메시지(주문 조회 화면), 메일로 받아 운영자가 붙인 요청·파일, 주문서를 낸 뒤 올린 자료, 운영자 답장을 시간순 한 줄기로.
+// 관리자 화면(대시보드·주문), 운영자 알림 메일, 작업지시문이 모두 이것을 쓴다
+var THREAD_LABEL = { question: '추가 요청·문의', materials_done: '보완 자료 제출', revision: '수정 요청', email: '메일로 받은 요청', reply: '운영자 답장', materials: '자료 요청', deletion: '삭제 요청', note: '메모' };
+// 주문서를 낸 때: 그 전에 올린 자료는 주문서와 한 묶음(요청 흐름·자료 추가 알림에 넣지 않음)
+function submittedAt_(o, hist) {
+  hist = hist || historyFor_(o.orderNo);
+  for (var i = 0; i < hist.length; i++) if (['pending_payment', 'quote_requested'].indexOf(hist[i].status) >= 0) return toDate_(hist[i].at);
+  return o.createdAt ? toDate_(o.createdAt) : null;
+}
+function requestThread_(o, msgs, files, hist) {
+  msgs = msgs || messagesFor_(o.orderNo);
+  files = files || filesFor_(o.orderNo);
+  hist = hist || historyFor_(o.orderNo);
+  var sub = submittedAt_(o, hist);
+  var out = [];
+  msgs.forEach(function (m) {
+    var admin = m.from === 'admin';
+    out.push({ at: m.at, kind: 'msg', from: admin ? 'admin' : 'customer', type: m.type, label: admin && m.type !== 'materials' ? '운영자 답장' : (THREAD_LABEL[m.type] || m.type || '메시지'), text: String(m.text || ''), done: !!m.done });
+  });
+  files.forEach(function (f) {
+    if (f.kind !== 'customer') return;
+    var at = toDate_(f.uploadedAt);
+    var byMail = f.uploader === 'email';
+    // 운영자가 메일에서 붙인 첨부는 받은 때가 주문서보다 앞이어도 흐름에 넣는다
+    if (!at || (sub && at.getTime() <= sub.getTime() && !byMail)) return;
+    out.push({ at: iso_(at), kind: 'file', from: 'customer', type: byMail ? 'email_file' : 'file', label: byMail ? '메일로 받은 자료' : '자료 추가', text: (SLOT_LABEL[f.slot] || f.slot || '자료') + ' · ' + f.name, fileId: f.id, name: f.name, size: f.size, slot: f.slot });
+  });
+  out.sort(function (a, b) { return String(a.at).localeCompare(String(b.at)); });
+  return out;
+}
+
 /* ------------------------------------------------------------------ 설정 저장 */
 function saveSettings_(obj) {
   var sh = sheet_('settings');
@@ -1175,6 +1208,7 @@ function orderView_(o, opts) {
     view.consents = data.consents || {};
     view.missingNow = missingMaterials_(o);
     view.messagesAll = msgs;
+    view.thread = requestThread_(o, msgs, files, history);
     view.deletedState = o.deletedState;
     view.workStartedAt = data.workStartedAt || '';
   } else {
@@ -1391,9 +1425,27 @@ function api_uploadFile(req) {
   var f = storeFile_(o, 'customer', slot, req.name, req.mime, req.data, 'customer');
   if (o.status !== 'draft') {
     addHistory_(o.orderNo, '', '', 'customer', '자료 추가: ' + f.name);
-    notifyOperatorDebounced_(o, '자료 추가', SLOT_LABEL[slot] + ' · ' + f.name);
+    // 여러 파일을 한 번에 올리는 화면은 batch로 보내고 다 올린 뒤 filesAdded로 한 번만 알린다(2026-12-03). 예전 화면은 파일마다(10분에 한 번)
+    if (!req.batch) notifyOperatorDebounced_(o, '자료 추가', SLOT_LABEL[slot] + ' · ' + f.name, { text: SLOT_LABEL[slot] + ' · ' + f.name });
   }
   return { file: f };
+}
+
+// 고객이 주문 조회 화면에서 파일을 다 올린 뒤 한 번(2026-12-03): 이번에 올린 파일 목록과 요청 흐름 전체를 운영자 메일 한 통으로
+function api_filesAdded(req) {
+  var o = requireOrder_(req);
+  if (o.status === 'draft' || o.deletedState) return { sent: false };
+  rateLimit_('filesAdded:' + o.orderNo, 20, 3600);
+  var cache = CacheService.getScriptCache();
+  var key = 'filesAddedAt:' + o.orderNo;
+  var sub = submittedAt_(o);
+  var since = Math.max(now_().getTime() - 30 * 60000, Number(cache.get(key) || 0), sub ? sub.getTime() : 0);
+  var fresh = filesFor_(o.orderNo).filter(function (f) { return f.kind === 'customer' && f.uploader === 'customer' && f.uploadedAt && f.uploadedAt.getTime() > since; });
+  if (!fresh.length) return { sent: false };
+  cache.put(key, String(now_().getTime()), 21600);
+  var list = fresh.map(function (f) { return (SLOT_LABEL[f.slot] || f.slot) + ' · ' + f.name; }).join('\n');
+  notifyOperator_(o, '자료 추가', fresh.length + '개 · ' + fresh[0].name, { text: list });
+  return { sent: true, files: fresh.length };
 }
 
 function api_deleteFile(req) {
@@ -1968,6 +2020,8 @@ function api_adminDashboard(req) {
       results: fs.filter(function (f) { return f.kind === 'result'; }).length,
     };
     v.msgs = (msgsBy[v.orderNo] || []).slice(-3);
+    // 주문서 다음에 들어온 요청 전체(메시지·메일로 받은 요청·추가 자료·운영자 답장, 시간순). 시트는 이번 실행에서 한 번만 읽힌다
+    v.thread = requestThread_(o, messagesFor_(v.orderNo), filesFor_(v.orderNo), historyFor_(v.orderNo)).map(function (t) { var x = {}; for (var k in t) x[k] = k === 'text' ? String(t[k]).slice(0, 4000) : t[k]; return x; });
   });
   due.sort(function (a, b) { return String(a.eta).localeCompare(String(b.eta)); });
   var unread = [];
@@ -2500,6 +2554,34 @@ function api_adminSendMessage(req) {
   return { order: orderView_(o, { admin: true }) };
 }
 
+// 메일로 받은 추가 요청 붙이기(2026-12-03 운영자 요청): 고객이 contact@skkc.co.kr 같은 메일로 따로 보낸 요청과 첨부를
+// 주문의 요청 흐름에 이어 붙인다. 운영자가 이미 읽은 것이라 '답하지 않은 메시지'로 세지 않고 운영자 알림 메일도 보내지 않는다.
+// 첨부는 고객 자료(기타)로 저장(올린 이 'email'), 받은 때(receivedAt)를 적으면 그 시각으로 흐름에 들어간다
+function api_adminAddRequest(req) {
+  var o = adminOrder_(req);
+  if (o.deletedState) throw appError_('forbidden', '자료가 삭제된 주문입니다.');
+  var text = str_(req.text, 4000);
+  var files = Array.isArray(req.files) ? req.files.slice(0, 5) : [];
+  if (!text && !files.length) throw appError_('invalid', '붙일 메일 내용이나 첨부 파일을 넣어 주세요.');
+  var at = now_();
+  var custom = false;
+  var got = toDate_(str_(req.receivedAt, 40));
+  if (got && got.getTime() <= at.getTime() + 300000 && (!o.createdAt || got.getTime() >= o.createdAt.getTime() - 86400000)) { at = got; custom = true; }
+  var stored = files.map(function (f) { return storeFile_(o, 'customer', 'other', f && f.name, f && f.mime, f && f.data, 'email'); });
+  if (stored.length && custom) {
+    // 첨부도 메일 받은 시각으로 흐름에 놓는다
+    var sh = sheet_('files');
+    rows_('files').forEach(function (r, i) { if (stored.some(function (s) { return s.id === String(r[0]); })) sh.getRange(i + 2, 8).setValue(at); });
+    invalidate_('files');
+  }
+  if (text) {
+    sheet_('messages').appendRow([o.orderNo, at, 'customer', 'email', cell_(clean_(text, 4000)), 'Y']);
+    invalidate_('messages');
+  }
+  addHistory_(o.orderNo, '', '', 'admin', '메일로 받은 요청 붙임' + (text ? ': ' + text.slice(0, 60) : '') + (stored.length ? ' (첨부 ' + stored.length + '개: ' + stored.map(function (s) { return s.name; }).join(', ') + ')' : ''));
+  return { order: orderView_(findOrder_(o.orderNo), { admin: true }) };
+}
+
 function api_adminRequestMaterials(req) {
   var o = adminOrder_(req);
   var items = (req.items || []).slice(0, 10).map(function (s) { return str_(s, 200); }).filter(String);
@@ -2695,7 +2777,7 @@ function orderCard_(o, extraRows) {
 }
 
 // 고객 안내 메일: 더 알려 줄 내용은 답장으로(답장은 설정의 replyTo, 운영 메일로 간다)
-var REPLY_INVITE = '<p style="color:#4A5468;font-size:14px">학교 양식, 교수님 의견처럼 더 알려 주실 내용이 생기면 이 메일에 답장해 주세요. 담당자에게 바로 전달됩니다.</p>';
+var REPLY_INVITE = '<p style="color:#4A5468;font-size:14px">학교 양식, 교수님 의견처럼 더 알려 주실 내용이 생기면 이 메일에 답장해 주세요. 주문 확인 화면의 메시지로 보내셔도 됩니다. 처음 주문서에 이어 붙여 담당자가 한 번에 확인합니다.</p>';
 
 function mailCustomer_(o, kind, extra) {
   extra = extra || {};
@@ -2845,8 +2927,26 @@ function mailSection_(title, rows) {
     }).join('') + '</table>';
 }
 
+// 주문서 다음에 들어온 요청 전체(2026-12-03): 고객 문의·메일로 받은 요청·추가 자료·운영자 답장을 시간순으로.
+// newest면 마지막 고객 항목에 '새로 온 내용' 표시. 어느 알림 메일을 열어도 지금까지의 요청이 한 번에 보이게
+function threadMailHtml_(o, newest) {
+  var th = [];
+  try { th = requestThread_(o); } catch (e) { th = []; }
+  if (!th.length) return '';
+  var lastCustomer = -1;
+  th.forEach(function (t, k) { if (t.from !== 'admin') lastCustomer = k; });
+  var rows = th.map(function (t, k) {
+    var when = Utilities.formatDate(toDate_(t.at) || now_(), TZ, 'M/d HH:mm');
+    var mark = newest && k === lastCustomer ? ' <span style="padding:1px 7px;border-radius:999px;background:#FFF1E6;color:#C2410C;font-size:12px;font-weight:800">새로 온 내용</span>' : '';
+    var who = t.from === 'admin' ? '<span style="color:#6B7487">' + escHtml_(t.label) + '</span>' : '<b>' + escHtml_(t.label) + '</b>';
+    return [when, who + mark + '<br>' + escHtml_(t.text).replace(/\n/g, '<br>')];
+  });
+  return mailSection_('주문서 다음에 들어온 요청 ' + th.length + '건(시간순)', rows);
+}
+
 // 주문 한 건의 고객 정보·의뢰 내용·요청 사항·주문 정보(운영자에게만 보내는 메일용)
-function orderDetailHtml_(o) {
+function orderDetailHtml_(o, opts) {
+  opts = opts || {};
   var data = {};
   try { data = orderData_(o) || {}; } catch (e) { data = {}; }
   var i = data.input || {};
@@ -2904,27 +3004,30 @@ function orderDetailHtml_(o) {
   put(ord, '상태', STATUS[o.status] || o.status);
   if (o.createdAt) put(ord, '접수', Utilities.formatDate(o.createdAt instanceof Date ? o.createdAt : new Date(o.createdAt), TZ, 'yyyy-MM-dd HH:mm'));
   if ((q.lines || []).length > 1) ord.push(['견적', (q.lines || []).map(function (l) { return escHtml_(l.name + (l.note ? ' (' + l.note + ')' : '') + ': ' + (l.pending ? '견적' : won(l.amount))); }).join('<br>')]);
-  return mailSection_('고객 정보', who) + mailSection_('의뢰 내용', job) + mailSection_('요청 사항', req) + mailSection_('주문·결제', ord);
+  return mailSection_('고객 정보', who) + mailSection_('의뢰 내용', job) + mailSection_('요청 사항', req) + threadMailHtml_(o, !!opts.newest) + mailSection_('주문·결제', ord);
 }
 
 // 고객이 주문 페이지에서 보낸 메시지: 전문을 맨 위에 싣고 주문 정보 전체를 함께 보낸다(2026-11-24)
 var MESSAGE_EVENTS = { '고객 문의': 1, '보완 자료 제출': 1, '수정 요청': 1 };
+// 고객이 주문서를 낸 뒤 올린 자료(2026-12-03): 파일 목록을 맨 위에, 주문 정보와 요청 흐름 전체를 함께
+var FILE_EVENTS = { '자료 추가': 1 };
 
 // 운영자 메일의 답장 주소는 고객 이메일: 받은 메일에 바로 답장하면(결과물 첨부 등) 고객에게 간다(2026-11-24)
 function notifyOperator_(o, event, detail, opts) {
   opts = opts || {};
   var amount = o.amount ? won(o.amount) : '';
   var msg = !!MESSAGE_EVENTS[event];
-  var full = !!REQUEST_EVENTS[event] || msg;
+  var fileEv = !!FILE_EVENTS[event];
+  var full = !!REQUEST_EVENTS[event] || msg || fileEv;
   var reply = o.email && isEmail_(String(o.email)) && !o.deletedState ? String(o.email) : '';
   var subject = full
-    ? '[논문AI] ' + event + ' · ' + (o.name || '고객') + ' · ' + String(o.productName || o.summary || '').slice(0, 40) + (amount && !msg ? ' · ' + amount : '')
+    ? '[논문AI] ' + event + ' · ' + (o.name || '고객') + ' · ' + String(o.productName || o.summary || '').slice(0, 40) + (amount && !msg && !fileEv ? ' · ' + amount : '')
     : '[논문AI] ' + event + (amount ? ' ' + amount : '') + ' · ' + (o.summary || o.productName || '').slice(0, 40);
-  var said = msg && opts.text
-    ? '<p style="margin:0 0 6px;font-size:13px;font-weight:800;color:#2346E8">고객이 보낸 내용</p><div style="padding:14px 16px;border-left:3px solid #2346E8;border-radius:8px;background:#F4F6FE;color:#0F1B3D;font-size:15px;line-height:1.75">' + escHtml_(String(opts.text)).replace(/\n/g, '<br>') + '</div>'
+  var said = (msg || fileEv) && opts.text
+    ? '<p style="margin:0 0 6px;font-size:13px;font-weight:800;color:#2346E8">' + (fileEv ? '고객이 올린 자료' : '고객이 보낸 내용') + '</p><div style="padding:14px 16px;border-left:3px solid #2346E8;border-radius:8px;background:#F4F6FE;color:#0F1B3D;font-size:15px;line-height:1.75">' + escHtml_(String(opts.text)).replace(/\n/g, '<br>') + '</div>'
     : '<p>' + escHtml_(detail || '') + '</p>';
   var replyNote = reply ? '<p style="margin:0 0 14px;padding:10px 14px;border-radius:10px;background:#F2F4F8;font-size:13px;line-height:1.6;color:#4A5468">이 메일에 답장하면 주문자(' + escHtml_(reply) + ')에게 바로 갑니다. 결과물 파일을 첨부해 답장으로 보내도 됩니다.</p>' : '';
-  var html = mailLayout_(event, replyNote + said + (full ? orderDetailHtml_(o) + '<p style="margin-top:18px;font-size:13px;color:#6B7487">연구 설계와 목차 초안이 담긴 작업지시문은 관리자 화면에서 볼 수 있습니다.</p>' : ''), {
+  var html = mailLayout_(event, replyNote + said + (full ? orderDetailHtml_(o, { newest: msg || fileEv }) + '<p style="margin-top:18px;font-size:13px;color:#6B7487">주문서와 이어서 들어온 요청은 관리자 화면에서도 한 줄로 이어서 볼 수 있습니다. 연구 설계와 목차 초안이 담긴 작업지시문도 관리자 화면에 있습니다.</p>' : ''), {
     card: full ? null : [['주문번호', escHtml_(o.orderNo)], ['고객', escHtml_(o.name) + ' · ' + escHtml_(o.phone) + (o.email ? ' · ' + escHtml_(o.email) : '')], ['상품', escHtml_(o.productName)], ['금액', amount || '견적 전'], ['상태', escHtml_(STATUS[o.status] || '')]],
     button: { label: '관리자 화면에서 보기', url: adminLink_(o) },
   });
@@ -2946,12 +3049,12 @@ function notifyUnlinkedPayment_(orderNo, o, amount, label, payer) {
   pushNtfy_('논문AI 결제 완료 알림', won(amount) + ' · ' + (payer.name || '') + ' · 주문 연결 확인 필요', o ? adminLink_(o) : siteUrl_() + '/admin/');
 }
 
-function notifyOperatorDebounced_(o, event, detail) {
+function notifyOperatorDebounced_(o, event, detail, opts) {
   var cache = CacheService.getScriptCache();
   var key = 'notify:' + o.orderNo + ':' + event;
   if (cache.get(key)) return;
   cache.put(key, '1', 600);
-  notifyOperator_(o, event, detail);
+  notifyOperator_(o, event, detail, opts);
 }
 
 function pushNtfy_(title, message, click) {
@@ -3253,6 +3356,7 @@ var ROUTES = {
   createOrder: api_createOrder,
   stashRequest: api_stashRequest,
   uploadFile: api_uploadFile,
+  filesAdded: api_filesAdded,
   deleteFile: api_deleteFile,
   submitOrder: api_submitOrder,
   getOrder: api_getOrder,
@@ -3289,6 +3393,7 @@ var ROUTES = {
   adminSetMemo: api_adminSetMemo,
   adminSetEta: api_adminSetEta,
   adminSendMessage: api_adminSendMessage,
+  adminAddRequest: api_adminAddRequest,
   adminRequestMaterials: api_adminRequestMaterials,
   adminPurgeOrder: api_adminPurgeOrder,
   adminGetSettings: api_adminGetSettings,

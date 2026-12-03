@@ -189,8 +189,12 @@ export function workBrief(o) {
   ]));
   // 고객이 직접 적은 말을 먼저 본다
   if (c.request) parts.push(`■ 고객 요청 사항(원문)\n${c.request}`);
+  // 주문서 다음에 들어온 요청(2026-12-03): 고객 문의, 메일로 받은 요청·첨부, 추가 자료, 운영자 답장을 시간순으로 이어서
+  const th = (o.thread || []).filter((t) => t && (t.kind === 'file' || String(t.text || '').trim()));
+  const when = (at) => { const s = String(at || ''); return s.length >= 16 ? `${Number(s.slice(5, 7))}/${Number(s.slice(8, 10))} ${s.slice(11, 16)}` : korDate(s.slice(0, 10)); };
   const msgs = (o.messagesAll || o.messages || []).filter((m) => m && m.from === 'customer' && String(m.text || '').trim());
-  if (msgs.length) parts.push(`■ 고객이 보낸 메시지(${msgs.length}건)\n${msgs.map((m) => `  · ${korDate(String(m.at || '').slice(0, 10))} [${MSG_TYPE[m.type] || m.type || '메시지'}] ${scrub(m.text, o).replace(/\s*\n\s*/g, ' / ')}`).join('\n')}`);
+  if (th.length) parts.push(`■ 주문서 다음에 들어온 요청(${th.length}건, 시간순: 아래가 최신)\n${th.map((t) => `  · ${when(t.at)} [${t.label}] ${t.kind === 'file' ? t.text : scrub(t.text, o).replace(/\s*\n\s*/g, ' / ')}`).join('\n')}\n  → 주문서와 다른 내용은 나중에 들어온 요청을 따릅니다. 파일은 아래 고객 자료에 함께 있습니다.`);
+  else if (msgs.length) parts.push(`■ 고객이 보낸 메시지(${msgs.length}건)\n${msgs.map((m) => `  · ${korDate(String(m.at || '').slice(0, 10))} [${MSG_TYPE[m.type] || m.type || '메시지'}] ${scrub(m.text, o).replace(/\s*\n\s*/g, ' / ')}`).join('\n')}`);
   parts.push(gapsBlock(o));
   if (c.topicKnown === 'free') parts.push('■ 주제 다듬기\n  고객은 관심 주제와 키워드만 적었습니다. 고객에게 제목을 정해 달라고 하지 말고, 적은 키워드로 선행연구가 충분하고 검증 가능한 연구 주제를 연구진이 골라 제목을 확정합니다.\n  제목 후보는 2~3개를 검토해 가장 완성도가 높은 것으로 쓰고, 고른 이유를 작업 기록에 남깁니다. 아래 연구 설계의 제목은 관심 주제로 만든 자동 초안입니다.');
   parts.push(`■ 견적 내역\n${quoteText(o)}`);

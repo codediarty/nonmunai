@@ -216,6 +216,39 @@ function markMessagesDone_(orderNo) {
   invalidate_('messages');
 }
 
+/* ------------------------------------------------------------------ 요청 흐름 */
+// 주문서 다음에 들어온 요청(2026-12-03 운영자 요청 '추가사항도 쭉 이어지게 붙여서 하나로'):
+// 고객 메시지(주문 조회 화면), 메일로 받아 운영자가 붙인 요청·파일, 주문서를 낸 뒤 올린 자료, 운영자 답장을 시간순 한 줄기로.
+// 관리자 화면(대시보드·주문), 운영자 알림 메일, 작업지시문이 모두 이것을 쓴다
+var THREAD_LABEL = { question: '추가 요청·문의', materials_done: '보완 자료 제출', revision: '수정 요청', email: '메일로 받은 요청', reply: '운영자 답장', materials: '자료 요청', deletion: '삭제 요청', note: '메모' };
+// 주문서를 낸 때: 그 전에 올린 자료는 주문서와 한 묶음(요청 흐름·자료 추가 알림에 넣지 않음)
+function submittedAt_(o, hist) {
+  hist = hist || historyFor_(o.orderNo);
+  for (var i = 0; i < hist.length; i++) if (['pending_payment', 'quote_requested'].indexOf(hist[i].status) >= 0) return toDate_(hist[i].at);
+  return o.createdAt ? toDate_(o.createdAt) : null;
+}
+function requestThread_(o, msgs, files, hist) {
+  msgs = msgs || messagesFor_(o.orderNo);
+  files = files || filesFor_(o.orderNo);
+  hist = hist || historyFor_(o.orderNo);
+  var sub = submittedAt_(o, hist);
+  var out = [];
+  msgs.forEach(function (m) {
+    var admin = m.from === 'admin';
+    out.push({ at: m.at, kind: 'msg', from: admin ? 'admin' : 'customer', type: m.type, label: admin && m.type !== 'materials' ? '운영자 답장' : (THREAD_LABEL[m.type] || m.type || '메시지'), text: String(m.text || ''), done: !!m.done });
+  });
+  files.forEach(function (f) {
+    if (f.kind !== 'customer') return;
+    var at = toDate_(f.uploadedAt);
+    var byMail = f.uploader === 'email';
+    // 운영자가 메일에서 붙인 첨부는 받은 때가 주문서보다 앞이어도 흐름에 넣는다
+    if (!at || (sub && at.getTime() <= sub.getTime() && !byMail)) return;
+    out.push({ at: iso_(at), kind: 'file', from: 'customer', type: byMail ? 'email_file' : 'file', label: byMail ? '메일로 받은 자료' : '자료 추가', text: (SLOT_LABEL[f.slot] || f.slot || '자료') + ' · ' + f.name, fileId: f.id, name: f.name, size: f.size, slot: f.slot });
+  });
+  out.sort(function (a, b) { return String(a.at).localeCompare(String(b.at)); });
+  return out;
+}
+
 /* ------------------------------------------------------------------ 설정 저장 */
 function saveSettings_(obj) {
   var sh = sheet_('settings');
