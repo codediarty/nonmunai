@@ -82,6 +82,8 @@ var DEFAULT_SETTINGS = {
   dailyBriefing: ['false', '매일 아침 "오늘의 작업" 브리핑 메일도 보내기(끄면 주문할 때와 전달 예정일에만 메일)'],
   notifyStatusMail: ['true', '상태가 바뀌면 고객에게 메일 보내기'],
   mailAttachMB: ['18', '전달 메일에 결과물을 첨부할 최대 합계 용량(MB). 넘으면 내려받기 버튼만 보냄'],
+  mailIn: ['true', '고객이 contact@로 따로 보낸 메일(첨부 포함)을 주문 요청 흐름에 자동으로 붙이기(contact@ → 서버 Gmail 자동 전달, 편집기에서 installMailIn 한 번 실행 필요)'],
+  mailInNotify: ['true', '메일을 주문에 붙이면 요청 흐름 전체를 담은 운영자 알림 메일을 한 통 보내기'],
   bizName: ['성균관컨설팅', '상호'],
   bizCeo: ['이채연', '대표자'],
   bizNo: ['272-32-01885', '사업자등록번호'],

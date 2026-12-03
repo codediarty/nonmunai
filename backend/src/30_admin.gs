@@ -750,6 +750,9 @@ function api_adminAddRequest(req) {
   if (o.deletedState) throw appError_('forbidden', '자료가 삭제된 주문입니다.');
   var text = str_(req.text, 4000);
   var files = Array.isArray(req.files) ? req.files.slice(0, 5) : [];
+  // 운영자가 메일로 보낸 답장도 붙일 수 있다(from: 'admin' → '운영자 메일 답장', 고객 화면에는 안 보임, 2026-12-03)
+  var mine = req.from === 'admin';
+  if (mine && files.length) throw appError_('invalid', '내가 보낸 답장은 본문만 붙일 수 있어요. 결과물 파일은 파일 탭에서 올려 주세요.');
   if (!text && !files.length) throw appError_('invalid', '붙일 메일 내용이나 첨부 파일을 넣어 주세요.');
   var at = now_();
   var custom = false;
@@ -761,6 +764,13 @@ function api_adminAddRequest(req) {
     var sh = sheet_('files');
     rows_('files').forEach(function (r, i) { if (stored.some(function (s) { return s.id === String(r[0]); })) sh.getRange(i + 2, 8).setValue(at); });
     invalidate_('files');
+  }
+  if (mine) {
+    sheet_('messages').appendRow([o.orderNo, at, 'admin', 'mail_reply', cell_(clean_(text, 4000)), 'Y']);
+    invalidate_('messages');
+    markMessagesDone_(o.orderNo);
+    addHistory_(o.orderNo, '', '', 'admin', '메일로 보낸 답장 붙임: ' + text.slice(0, 60));
+    return { order: orderView_(findOrder_(o.orderNo), { admin: true }) };
   }
   if (text) {
     sheet_('messages').appendRow([o.orderNo, at, 'customer', 'email', cell_(clean_(text, 4000)), 'Y']);

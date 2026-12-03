@@ -485,6 +485,45 @@ test('env helpers, parseCsv, HtmlService files', () => {
   assert.deepEqual(env.toHost(env.globals.Utilities.parseCsv('x;y', ';')), [['x', 'y']]);
 });
 
+test('GmailApp read side: receive, search operators, threads, headers, attachments', () => {
+  const env = mk();
+  const t0 = Date.parse(NOW);
+  const a = env.gmail.receive({ from: 'Kim <kim@example.com>', to: 'me@example.com', subject: 'RE: hello', body: 'hi\n> old', date: new Date(t0 - 2 * HOUR),
+    headers: { 'X-Original-From': 'orig@example.com' }, attachments: [{ name: 'a.pdf', contentType: 'application/pdf', data: Buffer.from('%PDF-1') }, { name: 'logo.png', inline: true, data: 'x' }] });
+  env.gmail.receive({ from: 'kim@example.com', subject: 'RE: hello', body: 'second', threadId: a, date: new Date(t0 - HOUR) });
+  env.gmail.receive({ from: 'spam@example.com', subject: 'buy', body: 'x', labels: ['spam'], date: new Date(t0 - HOUR) });
+  env.gmail.receive({ from: 'old@example.com', subject: 'old', body: 'x', date: new Date(t0 - 10 * 24 * HOUR) });
+  env.load(`
+    function q(query) { return GmailApp.search(query).map(function (t) { return t.getMessages().map(function (m) { return m.getFrom(); }).join('|'); }); }
+    function first() {
+      var t = GmailApp.search('from:kim', 0, 10)[0];
+      var m = t.getMessages()[0];
+      var att = m.getAttachments({ includeInlineImages: false });
+      return { n: t.getMessageCount(), subj: m.getSubject(), body: m.getPlainBody(), hdr: m.getHeader('x-original-from'), none: m.getHeader('X-Nope'),
+        isDate: m.getDate() instanceof Date, atts: att.map(function (x) { return [x.getName(), x.getSize(), x.getContentType()]; }), all: m.getAttachments().length,
+        b64: Utilities.base64Encode(att[0].getBytes()), byId: GmailApp.getMessageById(m.getId()).getSubject() };
+    }
+    function bad() { return GmailApp.search('label:foo'); }
+  `);
+  const after = Math.floor((t0 - 3 * HOUR) / 1000);
+  assert.deepEqual(env.call('q', `after:${after}`), ['Kim <kim@example.com>|kim@example.com']);
+  assert.deepEqual(env.call('q', `in:anywhere after:${after}`).sort(), ['Kim <kim@example.com>|kim@example.com', 'spam@example.com'].sort());
+  assert.deepEqual(env.call('q', 'newer_than:3d -from:kim'), []);
+  assert.deepEqual(env.call('q', 'older_than:3d'), ['old@example.com']);
+  const r = env.call('first');
+  assert.equal(r.n, 2);
+  assert.equal(r.subj, 'RE: hello');
+  assert.equal(r.body, 'hi\n> old');
+  assert.equal(r.hdr, 'orig@example.com');
+  assert.equal(r.none, '');
+  assert.equal(r.isDate, true);
+  assert.deepEqual(r.atts, [['a.pdf', 6, 'application/pdf']]);
+  assert.equal(r.all, 2);
+  assert.equal(Buffer.from(r.b64, 'base64').toString(), '%PDF-1');
+  assert.equal(r.byId, 'RE: hello');
+  assert.throws(() => env.call('bad'), /Not implemented in gas-mock: Gmail search term "label:foo"/);
+});
+
 // ---- runner
 let failed = 0;
 for (const { name, fn } of tests) {

@@ -55,6 +55,7 @@ export async function addMailRequest(o, btn) {
     wide: true,
     ok: '이 주문에 붙이기',
     html: `<p class="small muted">${esc(name)}님이 메일로 따로 보낸 추가 요청을 ${esc(o.orderNo)} 주문의 요청 흐름에 이어 붙여요. 대시보드, 주문 화면, 작업지시문, 다음 알림 메일에 함께 나와요. 고객에게는 메일이 가지 않아요.</p>
+<div class="field"><span class="label">누가 보낸 메일인가요</span><label class="check"><input type="radio" name="from" value="customer" checked><span>${esc(name)}님(고객)</span></label><label class="check"><input type="radio" name="from" value="admin"><span>내가 보낸 답장 <small class="muted">흐름에만 남고 고객 화면에는 안 보여요</small></span></label></div>
 <div class="field"><label class="label" for="mrText">메일 내용</label><textarea class="textarea" id="mrText" name="text" rows="8" maxlength="4000" placeholder="받은 메일의 본문을 그대로 붙여 넣으세요"></textarea></div>
 <div class="field"><label class="label" for="mrAt">받은 때</label><input class="input" id="mrAt" name="receivedAt" type="datetime-local" value="${localNow()}"></div>
 <div class="field"><label class="label" for="mrFiles">메일 첨부 파일 <small>선택, ${MAX_FILES}개까지, 파일당 ${MAX_MB}MB</small></label><input class="input" id="mrFiles" type="file" multiple><p class="hint" id="mrPicked"></p></div>`,
@@ -66,6 +67,8 @@ export async function addMailRequest(o, btn) {
       });
     },
     validate: (vals) => {
+      if (vals.from === 'admin' && picked.length) return '내가 보낸 답장은 본문만 붙일 수 있어요. 결과물 파일은 파일 탭에서 올려 주세요.';
+      if (vals.from === 'admin' && !String(vals.text || '').trim()) return '보낸 답장의 본문을 붙여 넣어 주세요.';
       if (!String(vals.text || '').trim() && !picked.length) return '메일 내용을 붙여 넣거나 첨부 파일을 골라 주세요.';
       const big = picked.find((f) => f.size > MAX_MB * 1024 * 1024);
       return big ? `${big.name}: 파일당 ${MAX_MB}MB까지 붙일 수 있어요.` : '';
@@ -77,8 +80,9 @@ export async function addMailRequest(o, btn) {
     const files = [];
     for (const f of picked) files.push({ name: f.name, mime: f.type || 'application/octet-stream', data: await blobToBase64(f) });
     const at = v.receivedAt ? new Date(v.receivedAt) : null;
-    const r = await aapi('adminAddRequest', { orderNo: o.orderNo, text: String(v.text || '').trim(), receivedAt: at && !isNaN(at) ? at.toISOString() : '', files }, { timeoutMs: 180000 });
-    toast('메일로 받은 내용을 이 주문에 이어 붙였어요.');
+    const mine = v.from === 'admin';
+    const r = await aapi('adminAddRequest', { orderNo: o.orderNo, from: mine ? 'admin' : 'customer', text: String(v.text || '').trim(), receivedAt: at && !isNaN(at) ? at.toISOString() : '', files }, { timeoutMs: 180000 });
+    toast(mine ? '보낸 답장을 이 주문에 이어 붙였어요.' : '메일로 받은 내용을 이 주문에 이어 붙였어요.');
     busy(btn, false);
     return r.order || true;
   } catch (e) {

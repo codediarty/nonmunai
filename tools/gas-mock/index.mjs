@@ -874,8 +874,145 @@ function makeMail(rt) {
   const getRemainingDailyQuota = () => { refresh(); return Math.max(0, rt.options.mailQuota - q.used); };
   return {
     MailApp: strict({ sendEmail, getRemainingDailyQuota }, 'MailApp', rt),
-    GmailApp: strict({ sendEmail }, 'GmailApp', rt), // only sendEmail is emulated
+    // sendEmail plus the read side of the mailbox (search, getMessageById); deliver mail with env.gmail.receive()
+    GmailApp: strict({ sendEmail, ...makeGmailRead(rt) }, 'GmailApp', rt),
   };
+}
+
+// ---------------------------------------------------------------------------- GmailApp (read side)
+// A mailbox of received messages (rt.state.gmail.messages). Search supports the operators below;
+// any other term throws "Not implemented in gas-mock", so a test never passes on an ignored filter.
+//   in:anywhere|inbox|sent|spam|trash|drafts (and -in:), after:/before: (epoch seconds or yyyy/mm/dd),
+//   newer_than:/older_than: (Nd, Nm, Ny), from:, to:, subject: (substring, case-insensitive)
+// Like Gmail, spam and trash are left out unless the query names them or says in:anywhere.
+
+class GmailAttachmentMock extends GasBlob {
+  getSize() { return this._bytes.length; }
+}
+
+class GmailMessageMock {
+  constructor(rt, rec) {
+    Object.assign(this, { _rt: rt, _rec: rec });
+    return strict(this, 'GmailMessage', rt);
+  }
+  getId() { return this._rec.id; }
+  getThread() { return new GmailThreadMock(this._rt, this._rec.threadId); }
+  getFrom() { return this._rec.from; }
+  getTo() { return this._rec.to; }
+  getCc() { return this._rec.cc; }
+  getBcc() { return this._rec.bcc; }
+  getReplyTo() { return this._rec.replyTo; }
+  getSubject() { return this._rec.subject; }
+  getDate() { return new this._rt.realm.Date(this._rec.date); }
+  getPlainBody() { return this._rec.plainBody; }
+  getBody() { return this._rec.htmlBody; }
+  /** Value of a raw header (case-insensitive name), '' when the message has none. */
+  getHeader(name) {
+    const key = Object.keys(this._rec.headers).find((h) => h.toLowerCase() === String(name).toLowerCase());
+    return key === undefined ? '' : String(this._rec.headers[key]);
+  }
+  /** options.includeInlineImages / includeAttachments, both default true (as in GAS). */
+  getAttachments(options) {
+    const o = options || {};
+    const inline = o.includeInlineImages !== false, regular = o.includeAttachments !== false;
+    const list = this._rec.attachments.filter((a) => (a.inline ? inline : regular));
+    return this._rt.realm.arr(list.map((a) => new GmailAttachmentMock(this._rt, Buffer.from(a.data), a.contentType, a.name)));
+  }
+  isInTrash() { return this._rec.labels.includes('trash'); }
+  isInInbox() { return this._rec.labels.includes('inbox'); }
+}
+
+class GmailThreadMock {
+  constructor(rt, id) {
+    Object.assign(this, { _rt: rt, _id: id });
+    return strict(this, 'GmailThread', rt);
+  }
+  _recs() { return this._rt.state.gmail.messages.filter((m) => m.threadId === this._id).sort((a, b) => a.date - b.date); }
+  getId() { return this._id; }
+  getMessages() { return this._rt.realm.arr(this._recs().map((r) => new GmailMessageMock(this._rt, r))); }
+  getMessageCount() { return this._recs().length; }
+  getFirstMessageSubject() { return this._recs()[0]?.subject ?? ''; }
+  getLastMessageDate() { const r = this._recs(); return new this._rt.realm.Date(r[r.length - 1].date); }
+}
+
+function gmailFilter(rt, query) {
+  const bad = (tok) => rt.error(`Not implemented in gas-mock: Gmail search term "${tok}"`);
+  const tests = [];
+  let anywhere = false;
+  for (const tok of String(query ?? '').trim().split(/\s+/).filter(Boolean)) {
+    const m = /^(-)?(in|after|before|newer_than|older_than|from|to|subject):(\S+)$/i.exec(tok);
+    if (!m) throw bad(tok);
+    const [, neg, opRaw, val] = m;
+    const op = opRaw.toLowerCase();
+    let fn;
+    if (op === 'in') {
+      const box = val.toLowerCase();
+      if (box === 'anywhere') { if (neg) throw bad(tok); anywhere = true; continue; }
+      if (!['inbox', 'sent', 'spam', 'trash', 'drafts'].includes(box)) throw bad(tok);
+      if (!neg && (box === 'spam' || box === 'trash')) anywhere = true;
+      fn = (r) => r.labels.includes(box);
+    } else if (op === 'after' || op === 'before') {
+      let t;
+      if (/^\d+$/.test(val)) t = Number(val) * 1000;
+      else {
+        const d = /^(\d{4})\/(\d{1,2})\/(\d{1,2})$/.exec(val);
+        if (!d) throw bad(tok);
+        t = wallToMs({ year: +d[1], month: +d[2], day: +d[3] }, rt.options.timeZone);
+      }
+      fn = op === 'after' ? (r) => r.date >= t : (r) => r.date < t;
+    } else if (op === 'newer_than' || op === 'older_than') {
+      const d = /^(\d+)([dmy])$/i.exec(val);
+      if (!d) throw bad(tok);
+      const t = rt.clock.ms - Number(d[1]) * { d: 1, m: 30, y: 365 }[d[2].toLowerCase()] * DAY_MS;
+      fn = op === 'newer_than' ? (r) => r.date >= t : (r) => r.date < t;
+    } else {
+      const v = val.toLowerCase();
+      const field = (r) => (op === 'from' ? r.from : op === 'to' ? [r.to, r.cc, r.bcc].join(',') : r.subject);
+      fn = (r) => String(field(r)).toLowerCase().includes(v);
+    }
+    tests.push(neg ? (r) => !fn(r) : fn);
+  }
+  return (r) => (anywhere || !(r.labels.includes('spam') || r.labels.includes('trash'))) && tests.every((f) => f(r));
+}
+
+function makeGmailRead(rt) {
+  /** search(query, start?, max?): matching threads, newest activity first (max 500, like GAS). */
+  function search(query, start = 0, max = 500) {
+    if (max > 500) throw rt.error('Argument max cannot exceed 500.');
+    const ok = gmailFilter(rt, query);
+    const msgs = rt.state.gmail.messages;
+    const hit = new Set(msgs.filter(ok).map((r) => r.threadId));
+    const latest = (id) => Math.max(...msgs.filter((r) => r.threadId === id).map((r) => r.date));
+    const ids = [...hit].sort((a, b) => latest(b) - latest(a)).slice(start, start + max);
+    return rt.realm.arr(ids.map((id) => new GmailThreadMock(rt, id)));
+  }
+  function getMessageById(id) {
+    const rec = rt.state.gmail.messages.find((r) => r.id === String(id));
+    if (!rec) throw rt.error(`Invalid argument: id`);
+    return new GmailMessageMock(rt, rec);
+  }
+  return { search, getMessageById };
+}
+
+/** env.gmail.receive(): one received message; returns its id. */
+function gmailReceive(rt, m = {}) {
+  const str = (v) => (v == null ? '' : String(v));
+  const id = m.id != null ? String(m.id) : randomId(16, '18');
+  const plain = str(m.body ?? m.plainBody);
+  const rec = {
+    id, threadId: m.threadId != null ? String(m.threadId) : id,
+    from: str(m.from), to: str(m.to), cc: str(m.cc), bcc: str(m.bcc), replyTo: str(m.replyTo), subject: str(m.subject),
+    date: m.date != null ? toMs(m.date) : rt.clock.ms,
+    plainBody: plain, htmlBody: m.htmlBody != null ? String(m.htmlBody) : plain.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/\n/g, '<br>'),
+    headers: { ...(m.headers || {}) },
+    attachments: (m.attachments || []).map((a) => ({
+      name: str(a.name), contentType: a.contentType || 'application/octet-stream', inline: !!a.inline,
+      data: Buffer.isBuffer(a.data) ? Buffer.from(a.data) : Buffer.from(str(a.data), a.base64 ? 'base64' : 'utf8'),
+    })),
+    labels: [...(m.labels || ['inbox'])],
+  };
+  rt.state.gmail.messages.push(rec);
+  return id;
 }
 
 // ---------------------------------------------------------------------------- Cache, Lock, Properties
@@ -1285,7 +1422,7 @@ export function createGasEnv(options = {}) {
   const state = {
     spreadsheets: new Map(), drive: { files: new Map(), folders: new Map(), rootId: null },
     mails: [], mailQuota: { windowStart: null, used: 0 }, properties: new Map(), cache: new Map(),
-    triggers: [], fetches: [], logs: [],
+    triggers: [], fetches: [], logs: [], gmail: { messages: [] },
   };
   const realm = {}; // sandbox-realm helpers, refreshed whenever a new context is created
   const rt = {
@@ -1409,6 +1546,11 @@ export function createGasEnv(options = {}) {
     clock: { now: clock.now, set: clock.set, advance: clock.advance },
     /** When true, Lock.tryLock() returns false and Lock.waitLock() throws (simulated contention). */
     lockBusy: false,
+    /** Received mail for GmailApp.search(): receive({ from, to, cc, subject, body, date, headers, attachments, labels, threadId }) → id. */
+    gmail: {
+      receive: (m) => gmailReceive(rt, m),
+      get messages() { return state.gmail.messages; },
+    },
     get context() { return context; },
     toHost,
 

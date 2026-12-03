@@ -36,6 +36,8 @@ const manifest = {
     'https://www.googleapis.com/auth/script.external_request',
     'https://www.googleapis.com/auth/script.scriptapp',
     'https://www.googleapis.com/auth/userinfo.email',
+    // 고객이 contact@로 보낸 메일을 주문에 붙이려고 서버 계정 Gmail을 읽기만 한다(45_mailin, 2026-12-03)
+    'https://www.googleapis.com/auth/gmail.readonly',
   ],
 };
 writeFileSync(path.join(outDir, 'appsscript.json'), JSON.stringify(manifest, null, 2));

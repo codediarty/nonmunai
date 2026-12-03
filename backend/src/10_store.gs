@@ -220,7 +220,7 @@ function markMessagesDone_(orderNo) {
 // 주문서 다음에 들어온 요청(2026-12-03 운영자 요청 '추가사항도 쭉 이어지게 붙여서 하나로'):
 // 고객 메시지(주문 조회 화면), 메일로 받아 운영자가 붙인 요청·파일, 주문서를 낸 뒤 올린 자료, 운영자 답장을 시간순 한 줄기로.
 // 관리자 화면(대시보드·주문), 운영자 알림 메일, 작업지시문이 모두 이것을 쓴다
-var THREAD_LABEL = { question: '추가 요청·문의', materials_done: '보완 자료 제출', revision: '수정 요청', email: '메일로 받은 요청', reply: '운영자 답장', materials: '자료 요청', deletion: '삭제 요청', note: '메모' };
+var THREAD_LABEL = { question: '추가 요청·문의', materials_done: '보완 자료 제출', revision: '수정 요청', email: '메일로 받은 요청', reply: '운영자 답장', materials: '자료 요청', deletion: '삭제 요청', note: '메모', mail_reply: '운영자 메일 답장' };
 // 주문서를 낸 때: 그 전에 올린 자료는 주문서와 한 묶음(요청 흐름·자료 추가 알림에 넣지 않음)
 function submittedAt_(o, hist) {
   hist = hist || historyFor_(o.orderNo);
@@ -235,7 +235,8 @@ function requestThread_(o, msgs, files, hist) {
   var out = [];
   msgs.forEach(function (m) {
     var admin = m.from === 'admin';
-    out.push({ at: m.at, kind: 'msg', from: admin ? 'admin' : 'customer', type: m.type, label: admin && m.type !== 'materials' ? '운영자 답장' : (THREAD_LABEL[m.type] || m.type || '메시지'), text: String(m.text || ''), done: !!m.done });
+    // 운영자가 메일로 보낸 답장(mail_reply, 2026-12-03)은 '운영자 메일 답장', 사이트에서 보낸 답은 '운영자 답장'
+    out.push({ at: m.at, kind: 'msg', from: admin ? 'admin' : 'customer', type: m.type, label: admin && m.type !== 'materials' && m.type !== 'mail_reply' ? '운영자 답장' : (THREAD_LABEL[m.type] || m.type || '메시지'), text: String(m.text || ''), done: !!m.done });
   });
   files.forEach(function (f) {
     if (f.kind !== 'customer') return;

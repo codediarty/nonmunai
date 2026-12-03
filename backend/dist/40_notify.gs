@@ -338,7 +338,7 @@ function orderDetailHtml_(o, opts) {
 }
 
 // 고객이 주문 페이지에서 보낸 메시지: 전문을 맨 위에 싣고 주문 정보 전체를 함께 보낸다(2026-11-24)
-var MESSAGE_EVENTS = { '고객 문의': 1, '보완 자료 제출': 1, '수정 요청': 1 };
+var MESSAGE_EVENTS = { '고객 문의': 1, '보완 자료 제출': 1, '수정 요청': 1, '메일로 받은 요청': 1 };
 // 고객이 주문서를 낸 뒤 올린 자료(2026-12-03): 파일 목록을 맨 위에, 주문 정보와 요청 흐름 전체를 함께
 var FILE_EVENTS = { '자료 추가': 1 };
 
@@ -354,7 +354,7 @@ function notifyOperator_(o, event, detail, opts) {
     ? '[논문AI] ' + event + ' · ' + (o.name || '고객') + ' · ' + String(o.productName || o.summary || '').slice(0, 40) + (amount && !msg && !fileEv ? ' · ' + amount : '')
     : '[논문AI] ' + event + (amount ? ' ' + amount : '') + ' · ' + (o.summary || o.productName || '').slice(0, 40);
   var said = (msg || fileEv) && opts.text
-    ? '<p style="margin:0 0 6px;font-size:13px;font-weight:800;color:#2346E8">' + (fileEv ? '고객이 올린 자료' : '고객이 보낸 내용') + '</p><div style="padding:14px 16px;border-left:3px solid #2346E8;border-radius:8px;background:#F4F6FE;color:#0F1B3D;font-size:15px;line-height:1.75">' + escHtml_(String(opts.text)).replace(/\n/g, '<br>') + '</div>'
+    ? '<p style="margin:0 0 6px;font-size:13px;font-weight:800;color:#2346E8">' + (fileEv ? '고객이 올린 자료' : event === '메일로 받은 요청' ? '고객이 메일로 보낸 내용(주문에 붙임)' : '고객이 보낸 내용') + '</p><div style="padding:14px 16px;border-left:3px solid #2346E8;border-radius:8px;background:#F4F6FE;color:#0F1B3D;font-size:15px;line-height:1.75">' + escHtml_(String(opts.text)).replace(/\n/g, '<br>') + '</div>'
     : '<p>' + escHtml_(detail || '') + '</p>';
   var replyNote = reply ? '<p style="margin:0 0 14px;padding:10px 14px;border-radius:10px;background:#F2F4F8;font-size:13px;line-height:1.6;color:#4A5468">이 메일에 답장하면 주문자(' + escHtml_(reply) + ')에게 바로 갑니다. 결과물 파일을 첨부해 답장으로 보내도 됩니다.</p>' : '';
   var html = mailLayout_(event, replyNote + said + (full ? orderDetailHtml_(o, { newest: msg || fileEv }) + '<p style="margin-top:18px;font-size:13px;color:#6B7487">주문서와 이어서 들어온 요청은 관리자 화면에서도 한 줄로 이어서 볼 수 있습니다. 연구 설계와 목차 초안이 담긴 작업지시문도 관리자 화면에 있습니다.</p>' : ''), {

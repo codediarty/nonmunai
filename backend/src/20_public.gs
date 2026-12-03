@@ -183,7 +183,8 @@ function orderView_(o, opts) {
     steps: stepsFor_(o),
     files: { customer: customerFiles, results: results },
     payments: payments.filter(function (p) { return p.status !== 'cancelled'; }).map(paymentView_),
-    messages: msgs.map(function (m) { return { at: m.at, from: m.from, type: m.type, text: m.text }; }),
+    // 운영자가 메일로 이미 보낸 답장(mail_reply)은 고객 화면에 다시 싣지 않는다(관리자 요청 흐름에만)
+    messages: msgs.filter(function (m) { return m.type !== 'mail_reply'; }).map(function (m) { return { at: m.at, from: m.from, type: m.type, text: m.text }; }),
     queuePosition: queuePosition_(o),
     revisions: { allowed: revisionAllowance_(o), used: o.revisionsUsed },
     missing: o.status === 'draft' || o.status === 'needs_materials' ? missingMaterials_(o) : [],

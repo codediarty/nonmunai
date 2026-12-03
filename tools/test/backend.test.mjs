@@ -1052,7 +1052,7 @@ t('대시보드 작업할 주문: 의뢰인 파일, 주문서 요청, 답하지 
 t('요청 흐름: 주문서 다음의 고객 문의, 여러 파일(알림 한 번), 메일로 받은 요청·첨부, 운영자 답장을 시간순으로 이어서 보여 주고 알림 메일에도 전부', () => {
   const x = makeEnv({ now: '2026-12-03T14:47:00+09:00' });
   const token = x.login();
-  const input = { common: { fieldId: 'admin', fieldText: '행정학', title: '재난안전 행정의 예방 중심 정책 전환', keywords: [], method: 'auto', due: '', request: '논문 양식: 40자 25행, 한글, 각주 9p' }, paper: { typeId: 'bachelor', task: 'full', pages: 30 }, addons: {} };
+  const input = { common: { fieldId: 'admin', fieldText: '행정학', title: '지역 행정 서비스의 주민 만족도 연구', keywords: [], method: 'auto', due: '', request: '논문 양식: 40자 25행, 한글, 각주 9p' }, paper: { typeId: 'bachelor', task: 'full', pages: 30 }, addons: {} };
   const q = computeQuote(DEFAULT_CATALOG, { service: 'paper', paper: input.paper, addons: input.addons });
   const r = x.ok('createOrder', { service: 'paper', input, contact: CONTACT, pin: '2468', consents: CONSENTS, design: { title: input.common.title }, clientQuote: { total: q.total } });
   const auth = { orderNo: r.orderNo, token: r.token };
@@ -1083,7 +1083,7 @@ t('요청 흐름: 주문서 다음의 고객 문의, 여러 파일(알림 한 �
   x.env.clock.advance(5 * 60000);
   const mailsBefore = x.env.state.mails.length;
   const got = new Date(Date.parse('2026-12-03T15:03:00+09:00')).toISOString();
-  const add = x.ok('adminAddRequest', { adminToken: token, orderNo: r.orderNo, text: '3장에 노스탤지어 사례 연구 5개를 꼭 넣어 주세요.\n국내 논문 비중을 크게요.', receivedAt: got, files: [{ name: '학교 양식.hwp', mime: 'application/x-hwp', data: DOCX }] });
+  const add = x.ok('adminAddRequest', { adminToken: token, orderNo: r.orderNo, text: '3장에 사례 연구 5개를 꼭 넣어 주세요.\n국내 문헌 위주로요.', receivedAt: got, files: [{ name: '학교 양식.hwp', mime: 'application/x-hwp', data: DOCX }] });
   assert.equal(x.env.state.mails.length, mailsBefore, '메일로 받은 요청을 붙여도 고객·운영자에게 메일을 보내지 않음');
   const th = add.order.thread;
   assert.deepEqual(th.map((v) => v.label), ['추가 요청·문의', '자료 추가', '자료 추가', '메일로 받은 요청', '메일로 받은 자료']);
@@ -1097,7 +1097,7 @@ t('요청 흐름: 주문서 다음의 고객 문의, 여러 파일(알림 한 �
   const w = d.queue.find((v) => v.orderNo === r.orderNo);
   assert.ok(w, '작업할 주문에 없음');
   assert.deepEqual(w.thread.map((v) => v.label), th.map((v) => v.label));
-  assert.ok(!d.unread.some((u) => /노스탤지어/.test(u.text)), '붙인 메일이 답하지 않은 메시지로 잡힘');
+  assert.ok(!d.unread.some((u) => /사례 연구 5개/.test(u.text)), '붙인 메일이 답하지 않은 메시지로 잡힘');
   assert.ok(d.unread.some((u) => /AI 유사도/.test(u.text)));
   // 운영자 답장도 흐름에, 고객이 또 물으면 알림 메일에 지금까지 전부 + 새로 온 내용 표시
   x.ok('adminSendMessage', { adminToken: token, orderNo: r.orderNo, text: 'AI 유사도 검사는 포함되지 않지만 표절 점검은 해 드려요.' });
@@ -1106,15 +1106,15 @@ t('요청 흐름: 주문서 다음의 고객 문의, 여러 파일(알림 한 �
   x.ok('addMessage', { ...auth, type: 'question', text: '목차는 서론-본론-결론으로 부탁드려요.' });
   const ask = x.env.state.mails.slice(m2).find((m) => /고객 문의/.test(m.subject));
   assert.ok(ask, '고객 문의 메일 없음');
-  for (const s of ['주문서 다음에 들어온 요청 7건(시간순)', 'AI 유사도나 표절률도', '연구계획서 수정본.docx', '3장에 노스탤지어 사례 연구 5개', '학교 양식.hwp', '운영자 답장', '목차는 서론-본론-결론으로', '새로 온 내용']) assert.ok(ask.htmlBody.includes(s), `고객 문의 메일에 '${s}' 없음`);
-  assert.ok(ask.htmlBody.indexOf('3장에 노스탤지어') < ask.htmlBody.lastIndexOf('목차는 서론-본론-결론으로'), '흐름이 시간순이 아님');
+  for (const s of ['주문서 다음에 들어온 요청 7건(시간순)', 'AI 유사도나 표절률도', '연구계획서 수정본.docx', '3장에 사례 연구 5개', '학교 양식.hwp', '운영자 답장', '목차는 서론-본론-결론으로', '새로 온 내용']) assert.ok(ask.htmlBody.includes(s), `고객 문의 메일에 '${s}' 없음`);
+  assert.ok(ask.htmlBody.indexOf('3장에 사례 연구') < ask.htmlBody.lastIndexOf('목차는 서론-본론-결론으로'), '흐름이 시간순이 아님');
   // 관리자 주문 화면에도 흐름, 고객 화면에는 흐름 없이 본인 메시지만(메일로 보낸 요청 포함)
   const ao = x.ok('adminGetOrder', { adminToken: token, orderNo: r.orderNo }).order;
   assert.equal(ao.thread.length, 7);
   assert.equal(ao.thread[5].label, '운영자 답장');
   const co = x.ok('getOrder', auth).order;
   assert.equal(co.thread, undefined, '고객 화면에 관리자용 흐름이 나감');
-  assert.ok(co.messages.some((m) => m.type === 'email' && /노스탤지어/.test(m.text)));
+  assert.ok(co.messages.some((m) => m.type === 'email' && /사례 연구 5개/.test(m.text)));
   // 예전 화면(batch 없이 올림)은 파일마다 알림(10분에 한 번)
   x.env.clock.advance(11 * 60000);
   const m3 = x.env.state.mails.length;
@@ -1153,4 +1153,158 @@ t('메일로 받은 요청 붙이기: 받은 때가 주문서보다 앞이어도
   const c = x.ok('adminAddRequest', { adminToken: token, orderNo: r.orderNo, text: '너무 옛날', receivedAt: old }).order;
   assert.equal(c.thread[c.thread.length - 1].text, '너무 옛날');
   assert.equal(c.thread[c.thread.length - 1].at, '2026-12-03T17:45:00+09:00', '주문 하루 전보다 앞선 시각은 붙인 시각으로');
+  // 내가 메일로 보낸 답장도 붙이기: 운영자 메일 답장, 고객 화면에는 없음, 파일은 안 됨
+  x.fail('adminAddRequest', { adminToken: token, orderNo: r.orderNo, from: 'admin', text: '첨부 포함', files: [{ name: 'x.pdf', mime: 'application/pdf', data: PDF }] }, 'invalid');
+  const d = x.ok('adminAddRequest', { adminToken: token, orderNo: r.orderNo, from: 'admin', text: '배정되었고 기한 안에 보내 드릴게요.' }).order;
+  const last = d.thread[d.thread.length - 1];
+  assert.equal(last.label, '운영자 메일 답장');
+  assert.equal(last.from, 'admin');
+  const co = x.ok('getOrder', { orderNo: r.orderNo, token: r.token }).order;
+  assert.ok(!co.messages.some((m) => /기한 안에 보내 드릴게요/.test(m.text)), '메일로 보낸 답장이 고객 화면에 나감');
+});
+
+// ---------------------------------------------------------------- contact@ 메일 자동 붙이기(45_mailin)
+const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(2000, 3)]);
+const HWP = Buffer.concat([Buffer.from([0xd0, 0xcf, 0x11, 0xe0]), Buffer.alloc(3000, 5)]);
+const quoteOf = (orderNo, to) => `\n\n-----Original Message-----\nFrom: "논문AI"<owner@skkc.test>\nTo: <${to}>;\nCc:\nSent: 2026-12-03 (목) 14:48:13 (GMT+09:00)\nSubject: [논문AI] 작업 순서에 배정되었습니다 (${orderNo})\n\n논문AI\n\n작업 순서에 배정되었습니다\n\n주문번호\t${orderNo}\n이 메일에 답장하시면 담당자에게 전달됩니다.`;
+const paidOrder = (x, contact = CONTACT) => {
+  const input = { common: { fieldId: 'admin', fieldText: '행정학', title: '지역 행정 연구', keywords: [], method: 'auto', due: '', request: '40자 25행, 한글' }, paper: { typeId: 'bachelor', task: 'full', pages: 30 }, addons: {} };
+  const q = computeQuote(DEFAULT_CATALOG, { service: 'paper', paper: input.paper, addons: input.addons });
+  const r = x.ok('createOrder', { service: 'paper', input, contact, pin: '2468', consents: CONSENTS, design: { title: input.common.title }, clientQuote: { total: q.total } });
+  const auth = { orderNo: r.orderNo, token: r.token };
+  x.ok('submitOrder', auth);
+  x.ok('claimPayment', { ...auth, method: 'skkc', payerName: contact.name });
+  return auth;
+};
+const msgRows = (x) => x.env.sheetValues(x.env.call('prop_', 'SPREADSHEET_ID'), '메시지').slice(1);
+
+t('메일 자동 붙이기: 주문 고객이 contact@로 보낸 답장은 본문(인용 뺌)과 첨부까지 흐름에 붙고 알림 한 통, 다른 메일·되돌아온 알림은 무시, 다시 읽어도 한 번만', () => {
+  const x = makeEnv({ now: '2026-12-03T14:47:00+09:00' });
+  const token = x.login();
+  const auth = paidOrder(x);
+  const res0 = x.env.call('installMailIn');
+  assert.equal(res0.checked, 0);
+  assert.ok(x.env.state.triggers.some((tr) => (tr.handler || tr.handlerFunction) === 'mailInJob'), '5분 트리거가 없음');
+  x.env.clock.advance(4 * 60000);
+  const at = Date.parse('2026-12-03T14:51:00+09:00');
+  x.env.gmail.receive({ from: '김연구 <kim@example.com>', to: 'contact@skkc.co.kr', subject: `RE: [논문AI] 작업 순서에 배정되었습니다 (${auth.orderNo})`, date: at,
+    body: '학교 양식을 보내드립니다.' + quoteOf(auth.orderNo, 'kim@example.com'), attachments: [{ name: 'format.jpeg', contentType: 'image/jpeg', data: JPEG }, { name: 'logo.png', inline: true, data: 'x' }] });
+  x.env.gmail.receive({ from: '성균관컨설팅 <contact@skkc.co.kr>', to: 'owner@skkc.test', subject: '[성균관컨설팅] [202600000000001] 주문에 대한 결제가 완료되었습니다.', body: '결제정보 59,000원 kim@example.com', date: at });
+  x.env.gmail.receive({ from: '최가람 <stranger@example.org>', to: 'contact@skkc.co.kr', subject: '다른 서비스 결제 문의', body: '확인 부탁드립니다', date: at });
+  x.env.gmail.receive({ from: '논문AI <owner@skkc.test>', to: 'contact@skkc.co.kr', replyTo: 'kim@example.com', subject: '[논문AI] 고객 문의 · 김연구 · 학사', body: '이 메일에 답장하면 주문자(kim@example.com)에게 바로 갑니다.', date: at });
+  x.env.gmail.receive({ from: 'contact@skkc.co.kr', to: 'contact@skkc.co.kr', replyTo: 'kim@example.com', subject: '[논문AI] 메일로 받은 요청 · 김연구', body: 'kim@example.com', date: at, headers: { 'X-Original-From': 'owner@skkc.test' } });
+  const before = x.env.state.mails.length;
+  const rows0 = msgRows(x).length;
+  x.env.clock.advance(5 * 60000);
+  assert.ok(x.env.runTriggers().includes('mailInJob'));
+  const rows = msgRows(x).slice(rows0);
+  assert.equal(rows.length, 1, `붙은 메시지가 ${rows.length}개`);
+  assert.equal(rows[0][0], auth.orderNo);
+  assert.equal(rows[0][2], 'customer');
+  assert.equal(rows[0][3], 'email');
+  assert.ok(rows[0][4].startsWith('학교 양식을 보내드립니다.'));
+  assert.ok(rows[0][4].includes('[첨부] format.jpeg (2KB): 고객 자료에 저장함'), rows[0][4]);
+  assert.ok(!/Original Message|작업 순서에 배정/.test(rows[0][4]), '인용한 이전 메일이 들어감');
+  assert.ok(!rows[0][4].includes('logo.png'), '본문 그림(서명 등)까지 저장함');
+  const ao = x.ok('adminGetOrder', { adminToken: token, orderNo: auth.orderNo }).order;
+  assert.deepEqual(ao.thread.map((v) => v.label), ['메일로 받은 요청', '메일로 받은 자료']);
+  assert.equal(ao.thread[0].at, '2026-12-03T14:51:00+09:00');
+  assert.equal(ao.thread[1].name, 'format.jpeg');
+  assert.ok(ao.files.customer.some((f) => f.name === 'format.jpeg'));
+  const sent = x.env.state.mails.slice(before);
+  assert.equal(sent.length, 1, `메일 ${sent.length}통: ${sent.map((m) => m.subject).join(' / ')}`);
+  assert.ok(sent[0].subject.startsWith('[논문AI] 메일로 받은 요청 · 김연구 · '), sent[0].subject);
+  assert.equal(sent[0].replyTo, 'kim@example.com');
+  for (const s of ['고객이 메일로 보낸 내용(주문에 붙임)', '학교 양식을 보내드립니다.', 'format.jpeg', '요청 사항', '40자 25행, 한글', '주문서 다음에 들어온 요청 2건(시간순)', '새로 온 내용']) assert.ok(sent[0].htmlBody.includes(s), `알림 메일에 '${s}' 없음`);
+  const all = JSON.stringify(msgRows(x)) + JSON.stringify(x.env.state.logs);
+  assert.ok(!/stranger|다른 서비스 결제 문의|202600000000001/.test(all), '주문 고객이 아닌 메일 내용이 남음');
+  // 다시 읽어도(겹쳐 읽는 구간) 한 번만
+  x.env.clock.advance(5 * 60000);
+  const again = x.env.call('mailInJob');
+  assert.equal(again.attached, 0);
+  assert.equal(msgRows(x).length, rows0 + 1);
+  assert.equal(x.env.state.mails.length, before + 1);
+});
+
+t('메일 자동 붙이기: 주문번호 없는 새 메일은 보낸 주소의 진행 중 주문에, 운영자가 전달(FW)한 고객 메일과 보낸 답장도 붙고, 같은 파일은 다시 저장 안 함, 작성 중 주문·끄면 무시', () => {
+  const x = makeEnv({ now: '2026-12-03T17:10:00+09:00' });
+  const token = x.login();
+  const done = paidOrder(x);
+  x.ok('adminUpdateStatus', { adminToken: token, orderNo: done.orderNo, status: 'completed', notify: false });
+  x.env.clock.advance(60000);
+  const auth = paidOrder(x);
+  x.ok('uploadFile', { ...auth, slot: 'proposal', name: '연구계획서 (수정본).hwp', mime: 'application/x-hwp', data: HWP.toString('base64'), batch: true });
+  x.ok('addMessage', { ...auth, type: 'question', text: 'AI 유사도도 검사해 주시나요?' });
+  const lee = { name: '이초안', email: 'lee@example.com', phone: '010-2222-3333' };
+  x.ok('createOrder', { service: 'paper', input: { common: { fieldId: 'edu', title: '초안', keywords: [], method: 'auto', due: '' }, paper: { typeId: 'master', task: 'full' }, addons: {} }, contact: lee, pin: '2468', consents: CONSENTS, design: { title: '초안' }, clientQuote: { total: 0 } });
+  x.env.call('installMailIn');
+  const rows0 = msgRows(x).length;
+  const t0 = Date.parse('2026-12-03T17:17:00+09:00');
+  x.env.clock.set(t0 + 60000);
+  // 1) 제목에 주문번호 없는 새 메일 + 사이트로 이미 올린 같은 파일 → 진행 중 주문(완료된 주문 말고)에, 파일은 다시 저장 안 함
+  x.env.gmail.receive({ from: 'KIM@example.com', to: 'contact@skkc.co.kr', subject: '추가 요청드립니다', date: t0,
+    body: '계획서대로 진행해 주세요.\n\n2026년 12월 3일 (목) 오후 5:15, 논문AI <owner@skkc.test>님이 작성:\n> 작업 순서에 배정되었습니다', attachments: [{ name: '연구계획서 (수정본).hwp', contentType: 'application/x-hwp', data: HWP }] });
+  // 2) 운영자가 전달(FW)한 고객 메일 → 원래 보낸 때로
+  x.env.gmail.receive({ from: '성균관컨설팅 | 카피클린 <contact@skkc.co.kr>', to: 'owner@skkc.test', subject: `FW: RE: [논문AI] 작업 순서에 배정되었습니다 (${auth.orderNo})`, date: t0 + 30000,
+    body: `\n\n-----Original Message-----\nFrom: "김연구"<kim@example.com>\nTo: <contact@skkc.co.kr>;\nCc:\nSent: 2026-12-03 (목) 14:51:00 (GMT+09:00)\nSubject: RE: [논문AI] 작업 순서에 배정되었습니다 (${auth.orderNo})\n\n학교 양식을 보내드립니다.` + quoteOf(auth.orderNo, 'kim@example.com'),
+    attachments: [{ name: 'format.jpeg', contentType: 'image/jpeg', data: JPEG }] });
+  // 3) 운영자가 고객에게 보낸 답장(숨은참조) → 운영자 메일 답장, 고객 문의는 답함으로
+  x.env.gmail.receive({ from: 'contact@skkc.co.kr', to: 'kim@example.com', subject: 'RE: [논문AI] 고객 문의 · 김연구 · 학사', date: t0 + 40000,
+    body: '검사 결과지는 따로 보내 드리지 않아요\n\n-----Original Message-----\nFrom: 논문AI <owner@skkc.test>\nTo: <contact@skkc.co.kr>\n\n고객이 보낸 내용' });
+  // 4) 작성 중(제출 전) 주문만 있는 사람의 메일 → 무시
+  x.env.gmail.receive({ from: 'lee@example.com', to: 'contact@skkc.co.kr', subject: '문의', body: '제출 전 문의', date: t0 + 50000 });
+  const before = x.env.state.mails.length;
+  const res = x.env.call('mailInJob');
+  assert.equal(res.attached, 2, JSON.stringify(res));
+  assert.equal(res.replies, 1, JSON.stringify(res));
+  const rows = msgRows(x).slice(rows0);
+  assert.deepEqual(rows.map((r) => [r[0], r[2], r[3]]), [[auth.orderNo, 'customer', 'email'], [auth.orderNo, 'customer', 'email'], [auth.orderNo, 'admin', 'mail_reply']]);
+  assert.ok(rows[0][4].startsWith('계획서대로 진행해 주세요.'));
+  assert.ok(!rows[0][4].includes('작업 순서에 배정'), '인용(님이 작성:) 아래가 들어감');
+  assert.ok(rows[0][4].includes('[첨부] 연구계획서 (수정본).hwp (3KB): 같은 파일이 이미 고객 자료에 있음'), rows[0][4]);
+  assert.ok(rows[1][4].startsWith('학교 양식을 보내드립니다.'), rows[1][4]);
+  assert.ok(!rows[1][4].includes('Original Message'));
+  assert.ok(rows[2][4].startsWith('검사 결과지는 따로'));
+  const ao = x.ok('adminGetOrder', { adminToken: token, orderNo: auth.orderNo }).order;
+  assert.equal(ao.files.customer.filter((f) => f.name === '연구계획서 (수정본).hwp').length, 1, '같은 파일을 또 저장함');
+  assert.ok(ao.files.customer.some((f) => f.name === 'format.jpeg'));
+  const th = ao.thread;
+  const fw = th.find((v) => v.kind === 'msg' && /학교 양식/.test(v.text));
+  assert.equal(fw.at, '2026-12-03T14:51:00+09:00', '전달한 메일은 원래 보낸 때로');
+  assert.ok(th.some((v) => v.label === '운영자 메일 답장' && /검사 결과지는/.test(v.text)));
+  assert.ok(th.filter((v) => v.label === '추가 요청·문의').every((v) => v.done), '운영자가 메일로 답했는데 답하지 않음으로 남음');
+  assert.ok(!msgRows(x).some((r) => r[0] === done.orderNo && r[3] === 'email'), '끝난 주문에 붙음');
+  assert.ok(!JSON.stringify(msgRows(x)).includes('제출 전 문의'), '작성 중 주문에 붙음');
+  const co = x.ok('getOrder', auth).order;
+  assert.ok(!co.messages.some((m) => /검사 결과지는/.test(m.text)), '운영자 메일 답장이 고객 화면에 나감');
+  assert.ok(co.messages.some((m) => m.type === 'email' && /계획서대로 진행/.test(m.text)));
+  assert.equal(x.env.state.mails.slice(before).filter((m) => /메일로 받은 요청/.test(m.subject)).length, 2, '고객 메일마다 알림 한 통');
+  // 끄면(설정 mailIn=false) 아무것도 하지 않음
+  x.ok('adminSaveSettings', { adminToken: token, settings: { mailIn: 'false' } });
+  x.env.gmail.receive({ from: 'kim@example.com', subject: '하나 더', body: '꺼졌을 때', date: x.env.clock.now() });
+  x.env.clock.advance(60000);
+  assert.deepEqual(x.env.call('mailInJob'), { off: true });
+  assert.ok(!JSON.stringify(msgRows(x)).includes('꺼졌을 때'));
+});
+
+t('메일 머리 날짜와 인용 떼기: 네이버·Gmail·영문 형식', () => {
+  const x = makeEnv();
+  const iso = (s) => { const d = x.env.call('parseMailDate_', s); return d ? new Date(d).toISOString() : null; };
+  assert.equal(iso('2026-12-03 (목) 14:51:00 (GMT+09:00)'), '2026-12-03T05:51:00.000Z');
+  assert.equal(iso('2026년 12월 3일 (목) 오후 2:51'), '2026-12-03T05:51:00.000Z');
+  assert.equal(iso('2026. 12. 3. 오전 12:05'), '2026-12-02T15:05:00.000Z');
+  assert.equal(iso('Thu, Dec 3, 2026 at 2:51 PM GMT+9'), '2026-12-03T05:51:00.000Z');
+  assert.equal(iso('알 수 없음'), null);
+  const strip = (s) => x.env.call('stripQuoted_', s);
+  assert.equal(strip('본문입니다\n\n-----Original Message-----\nFrom: a@b.co'), '본문입니다');
+  assert.equal(strip('네 알겠습니다\nOn Thu, Dec 3, 2026 at 2:48 PM 논문AI <a@b.co> wrote:\n> 이전'), '네 알겠습니다');
+  assert.equal(strip('첫 줄\n> 인용\n둘째 줄'), '첫 줄\n둘째 줄');
+  assert.equal(strip('2026년까지 작성 예정입니다\n고맙습니다'), '2026년까지 작성 예정입니다\n고맙습니다', '본문 속 날짜를 인용으로 오해함');
+  assert.equal(strip('답장\n________________________________\nFrom: 논문AI'), '답장');
+  const fb = x.env.call('forwardedBlock_', '메모\n-----Original Message----- From: "박하늘"<haneul@example.com> To: <contact@skkc.co.kr>; Sent: 2026-12-03 (목) 14:51:00 (GMT+09:00) Subject: RE: 양식\n\n학교 양식입니다');
+  assert.equal(fb.from, 'haneul@example.com');
+  assert.deepEqual(fb.to, ['contact@skkc.co.kr']);
+  assert.equal(fb.subject, 'RE: 양식');
+  assert.equal(new Date(fb.date).toISOString(), '2026-12-03T05:51:00.000Z');
+  assert.equal(fb.body, '학교 양식입니다');
 });

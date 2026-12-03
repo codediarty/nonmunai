@@ -68,6 +68,10 @@ Self-tests: `node tools/gas-mock/test.mjs` (prints PASS/FAIL, exit code 1 on fai
 SpreadsheetApp (Spreadsheet, Sheet, Range incl. A1 notation and GAS dimension errors), DriveApp
 (Folder, File, iterators, trash, sharing record), Blob and `Utilities` (base64, digests, HMAC,
 `formatDate`, `parseCsv`, `getUuid`, `sleep`, `newBlob`), MailApp (plus `GmailApp.sendEmail`),
+the read side of GmailApp (`search`, `getMessageById`, threads, messages with `getHeader` and
+attachments; deliver test mail with `env.gmail.receive({ from, to, subject, body, date, headers,
+attachments, labels, threadId })`; search knows `in:`, `after:`/`before:`, `newer_than:`/`older_than:`,
+`from:`, `to:`, `subject:` and throws on any other term),
 CacheService, LockService, PropertiesService, ContentService, HtmlService (basic HtmlOutput),
 ScriptApp (time-based triggers), UrlFetchApp, Session, Logger and console. Any other method, and
 services such as CalendarApp or DocumentApp, throw `Not implemented in gas-mock: X.method`.
