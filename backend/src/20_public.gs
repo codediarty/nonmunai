@@ -25,7 +25,7 @@ function normalizeInput_(service, raw) {
     common: {
       fieldId: str_(common.fieldId, 20), fieldText: str_(common.fieldText, 80), school: str_(common.school, 80), dept: str_(common.dept, 80),
       purpose: str_(common.purpose, 30), topicKnown: str_(common.topicKnown, 10), title: str_(common.title, 200), keywords: (common.keywords || []).slice(0, 5).map(function (k) { return str_(k, 30); }),
-      due: str_(common.due, 10), outputFormat: str_(common.outputFormat, 10), request: str_(common.request, 3000), method: str_(common.method, 20),
+      due: str_(common.due, 10), outputFormat: str_(common.outputFormat, 10), request: str_(common.request, REQUEST_MAX), method: str_(common.method, 20),
     },
     addons: (function (ad) {
       return {
@@ -120,7 +120,7 @@ function revisionAllowance_(o) {
   var q = orderData_(o).quote || {};
   var allowed = 0;
   (q.lines || []).forEach(function (l) { if (l.code === 'A-REVISION') allowed += l.qty || 1; });
-  if (/FULL$|PROP$|-EDIT3$/.test(q.mainCode || '') || /^S-FULL$/.test(q.mainCode || '')) allowed += 1;
+  if (/FULL$|PROP$|-EDIT3$/.test(q.mainCode || '') || ['S-FULL', 'P-WRITE', 'P-PPT'].indexOf(q.mainCode || '') >= 0) allowed += 1;
   return allowed;
 }
 
@@ -253,7 +253,8 @@ function api_config() {
 
 // 긴 요청 사항: 바로 결제 때 결제 화면 주소(skkc.co.kr 8KB 한도)에 다 담지 못한 전문을 6시간 맡아 두었다가
 // 주문을 만들 때(createOrder의 input.common.requestKey) 붙인다. 주소에는 앞부분만 담겨 온다(requestCut). 2026-11-24
-var REQUEST_MAX = 3000;
+// 요청 사항 최대 길이(2026-12-04 간편 신청서에서 요청사항을 길게 적게 3,000자 → 8,000자)
+var REQUEST_MAX = 8000;
 var STASH_TTL = 21600;
 
 function api_stashRequest(req) {
@@ -319,6 +320,11 @@ function api_createOrder(req) {
       name: name, email: email, phone: phone, tokenKey: randomString_(16), quoteRequired: quote.quoteRequired, priority: !!input.addons.priority,
       folderId: '', memo: '', revisionsUsed: 0, deletedState: '',
     };
+    // 간편 신청서는 고객이 고른 '받고 싶은 날'을 전달 예정일로(작업을 시작할 때 그대로 씀)
+    if (isEasyTask_(input) && /^\d{4}-\d{2}-\d{2}$/.test(input.common.due || '')) {
+      var want = toDate_(input.common.due + 'T18:00:00+09:00');
+      if (want && want.getTime() > now_().getTime()) o.eta = want;
+    }
     var salt = randomString_(8);
     o.pinHash = salt + '$' + hashPin_(pin, salt);
     setOrderData_(o, {
@@ -351,8 +357,21 @@ function sanitizeDesign_(d) {
   return out;
 }
 
+// 간편 신청서 작업(2026-12-04): 논문 작성·수정·첨삭·PPT 제작·무엇이든 요청
+var EASY_TASK_LABEL = { write: '논문 작성', fix: '수정·첨삭', ppt: 'PPT 제작', custom: '무엇이든 요청' };
+function isEasyTask_(input) { return !!(input && input.service === 'paper' && input.paper && EASY_TASK_LABEL[input.paper.task]); }
+
 function summaryOf_(input, quote, design) {
   var parts = [];
+  if (isEasyTask_(input)) {
+    // 목록에서 알아보기 쉽게: 작업 · 분량 · 받고 싶은 날 · 요청 첫 줄
+    parts.push(EASY_TASK_LABEL[input.paper.task]);
+    if (input.paper.pages) parts.push(input.paper.pages + '쪽');
+    if (/^\d{4}-\d{2}-\d{2}$/.test(input.common.due || '')) parts.push(Number(input.common.due.slice(5, 7)) + '/' + Number(input.common.due.slice(8, 10)) + '까지');
+    var first = String(input.common.request || '').split('\n').map(function (x) { return x.trim(); }).filter(String)[0] || '';
+    if (first) parts.push(first.slice(0, 40));
+    return parts.filter(String).join(' · ').slice(0, 120);
+  }
   if (input.service === 'paper') {
     var typeLabel = { master: '석사', doctor: '박사', journal: '학술지', bachelor: '학사', report: '보고서', youth: '청소년 탐구', personal: '개인 연구', short: '소논문' }[input.paper.typeId] || '';
     parts.push(typeLabel);
@@ -779,8 +798,8 @@ function recalcPay_(o, pays) {
   return t;
 }
 
-// at: 실제로 받은 날(관리자가 적은 날짜). 없으면 지금
-function confirmPayment_(o, p, method, memo, at) {
+// at: 실제로 받은 날(관리자가 적은 날짜). 없으면 지금. detail: 운영자 알림에 덧붙일 말(아임웹 자동 확인 등)
+function confirmPayment_(o, p, method, memo, at, detail) {
   p.status = 'confirmed';
   p.method = method || p.method;
   p.confirmedAt = at || now_();
@@ -793,7 +812,7 @@ function confirmPayment_(o, p, method, memo, at) {
     saveOrder_(o);
     addHistory_(o.orderNo, '', p.kind === 'extra' ? '추가 결제가 확인되었습니다.' : '결제가 확인되었습니다.', 'system');
   }
-  notifyOperator_(o, '결제 확인됨', won(p.amount) + ' · ' + ({ toss: '토스페이먼츠', skkc: '성균관컨설팅', bank: '무통장입금' }[p.method] || p.method));
+  notifyOperator_(o, '결제 확인됨', won(p.amount) + ' · ' + ({ toss: '토스페이먼츠', skkc: '성균관컨설팅', bank: '무통장입금' }[p.method] || p.method) + (detail ? ' · ' + detail : ''));
 }
 
 function purgeOrderContent_(o, reason) {

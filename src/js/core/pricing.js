@@ -59,12 +59,20 @@ export var DEFAULT_CATALOG = {
     { code: 'T-FB', service: 'statistics', task: 'revise', name: '통계 재분석·교수님 피드백 반영', price: 39000, days: 2, includes: ['피드백 전체 일괄 재분석·수정', '수정된 통계표', '수정표 포함', '반영 부분 파란색 표시'] },
     { code: 'T-SIM', service: 'statistics', task: 'simulation', name: '학습용 시뮬레이션 데이터 분석', price: 19000, days: 2, includes: ['교육용 가상 데이터 생성', '분석 절차 실습 결과와 해설'], excludes: ['실제 연구 결과로 사용 불가(가상 데이터 표시)'] },
     { code: 'T-ADV', service: 'statistics', task: 'advanced', name: '심화 분석(매개·조절효과)', price: 19000, days: 1, addon: true, includes: ['PROCESS Macro 매개·조절효과 분석'] },
+    // 간편 신청(2026-12-04 운영자 요청 '완전 단일가, 페이지는 고객이 고르게, 요청사항만 구구절절'): 논문 작성은 분량과 관계없이 한 가격,
+    // PPT 제작은 따로, 그 밖의 일은 '무엇이든 요청'(요청을 보고 금액을 안내하고 그 금액을 결제)
+    { code: 'P-WRITE', service: 'paper', task: 'write', name: '논문 작성', price: 99000, days: 3, includes: ['요청사항에 맞춘 논문 본문(고른 분량)', '실존 참고문헌과 본문 인용(APA 7판)', '전공 분야 박사 최종 검수', '수정 1회'] },
+    // 수정·첨삭(2026-12-04 운영자 요청 '수정 첨삭은 다 49000원으로 통일'): 원고 첨삭·교수님 피드백 반영 모두 한 가격(결과물 추가 수정 A-REVISION도 같은 금액)
+    { code: 'P-FIX', service: 'paper', task: 'fix', name: '수정·첨삭', price: 49000, days: 2, includes: ['원고 문장 교정과 다듬기(맞춤법·비문·용어 통일)', '교수님 피드백·심사 의견 반영', '요청하신 부분 수정 보완', '수정 내역 표시본과 정리본'] },
+    { code: 'P-PPT', service: 'paper', task: 'ppt', name: '발표 PPT 제작', price: 49000, days: 2, payUrl: 'https://skkc.co.kr/shop_view/?idx=134', includes: ['요청사항에 맞춘 발표 자료(15~20장 안팎)', 'PPT 원본과 PDF 파일', '장표별 발표 스크립트', '수정 1회'] },
+    // 무엇이든 요청(2026-12-04 운영자 요청 '무엇이든 요청도 49000원으로'): 연구계획서·설문·통계 등 그 밖의 일 1건, 바로 결제
+    { code: 'P-CUSTOM', service: 'paper', task: 'custom', name: '무엇이든 요청', price: 49000, days: 2, includes: ['요청하신 작업 1건(연구계획서·설문지·통계분석 등)', '작업이 커서 금액이 더 들면 시작 전에 먼저 안내'] },
     // 공통 추가 옵션: 심사 발표 PPT, 영문 논문 작성(10쪽 단위)이 앞, 일정·형식 옵션이 뒤
     { code: 'A-PPT', service: 'addon', name: '심사 발표 PPT·PDF 제작', price: 49000, days: 1, addon: true, includes: ['논문 핵심을 담은 발표 자료(15~20장)', 'PPT 원본과 PDF 파일 함께 제공', '장표별 발표 스크립트', '표·그림을 살린 학술 발표 디자인'] },
     { code: 'A-ENGLISH', service: 'addon', name: '영문 논문 작성(10 Page 단위)', price: 29000, baseUnits: 0, unitLabel: '쪽', unitSize: 10, unitPrice: 29000, days: 3, addon: true, includes: ['학술 영어로 원고 작성', '영문 초록과 주제어', '영문 참고문헌 형식 정리'] },
     { code: 'A-PRIORITY', service: 'addon', name: '우선 처리', price: 29000, addon: true, includes: ['작업 순서를 앞당겨 납기 단축(가능한 경우에만 선택 가능)'] },
     { code: 'A-FORMAT', service: 'addon', name: '학교·학술지 양식 상세 적용', price: 19000, addon: true, includes: ['제출 양식(여백·글꼴·표·그림·목차 서식) 상세 적용'] },
-    { code: 'A-REVISION', service: 'addon', name: '추가 수정 1회', price: 19000, addon: true, includes: ['전달 후 수정 요청 1회 추가'] },
+    { code: 'A-REVISION', service: 'addon', name: '추가 수정 1회', price: 49000, addon: true, includes: ['전달 후 수정 요청 1회 추가'] },
   ],
   settings: {
     priorityEnabled: true,
@@ -72,6 +80,35 @@ export var DEFAULT_CATALOG = {
     payInFullDiscountRate: 0,
   },
 };
+
+// 사이트 안내 문구에 쓰는 가격(2026-12-04 단일가): 논문 완성 상품은 종류·분량과 관계없이 논문 작성 가격, 첨삭·피드백 반영·연구계획서는
+// 수정·첨삭 가격(추가 분량 요금 없음). 예전 상품 코드는 예전 신청서(?old=1·?detail=1)와 결제 상품 때문에 가격표에 그대로 두고,
+// 홈·가격 안내·서비스 소개·자주 묻는 질문·llms.txt 같은 안내 문구만 이 가격으로 보여 준다
+export function displayCatalogFrom(catalog) {
+  var c = JSON.parse(JSON.stringify(catalog || DEFAULT_CATALOG));
+  var easy = ['P-WRITE', 'P-FIX', 'P-PPT', 'P-CUSTOM'];
+  // 서버 가격표에 새 상품이 아직 없으면 기본 가격표의 것을 더한다
+  easy.forEach(function (code) { if (!findItem(c, code)) { var d = findItem(DEFAULT_CATALOG, code); if (d) c.items.push(JSON.parse(JSON.stringify(d))); } });
+  var write = findItem(c, 'P-WRITE');
+  var fix = findItem(c, 'P-FIX');
+  var custom = findItem(c, 'P-CUSTOM');
+  c.items.forEach(function (it) {
+    // 설문조사·통계분석도 무엇이든 요청 한 건 가격으로(2026-12-04 운영자 요청 '설문·통계도 맞춰'). 견적형(응답자 모집)과 추가 옵션은 그대로
+    if ((it.service === 'survey' || it.service === 'statistics') && custom && !it.quoteOnly && !it.addon) { it.price = custom.price; return; }
+    if (it.service !== 'paper' || /-EDIT[23]$/.test(it.code) || easy.indexOf(it.code) >= 0) return;
+    if (it.task === 'full' ? !write : !fix) return;
+    it.price = it.task === 'full' ? write.price : fix.price;
+    if (it.unitSize) it.unitPrice = 0;
+  });
+  return c;
+}
+export var DISPLAY_CATALOG = displayCatalogFrom(DEFAULT_CATALOG);
+// 안내 문구의 정가 표시는 석사학위논문만(단일가라 종류마다 할인율이 달라 보이지 않게)
+export var DISPLAY_LIST_PRICE = { 'P-MASTER-FULL': 249000 };
+export function displayListFor(code, price) {
+  var l = DISPLAY_LIST_PRICE[code];
+  return l && l > (Number(price) || 0) ? l : 0;
+}
 
 // 정가: 할인 행사 가격과 함께 보여 주는 기준 가격(표시용, 결제 금액 계산에는 쓰지 않음)
 export var LIST_PRICE = {
@@ -103,7 +140,18 @@ export function promoText(list, price) {
 // 분량 표기: 80 Page
 export function pageLabel(n) { return n ? n + ' Page' : ''; }
 
-export var TASK_LABELS = { full: '논문 완성(전체 구성·본문)', edit: '논문 첨삭·교정', feedback: '교수님 피드백 반영', proposal: '연구계획서 작성' };
+export var TASK_LABELS = { full: '논문 완성(전체 구성·본문)', edit: '논문 첨삭·교정', feedback: '교수님 피드백 반영', proposal: '연구계획서 작성', write: '논문 작성', fix: '수정·첨삭', ppt: '발표 PPT 제작', custom: '무엇이든 요청' };
+// 간편 신청서의 작업과 상품 코드(2026-12-04)
+export var EASY_CODES = { write: 'P-WRITE', fix: 'P-FIX', ppt: 'P-PPT', custom: 'P-CUSTOM' };
+// 가격표 '기본 납기' 칸 문구(빌드 때와 운영 가격으로 다시 채울 때 같이 씀): 간편 신청 상품은 받고 싶은 날을 직접 고르니
+// 가장 빠른 날로, 일정이 정해지지 않은 추가 옵션(추가 수정 등)은 요청 후 안내
+export function daysText(it) {
+  if (!it) return '';
+  var easy = false;
+  for (var k in EASY_CODES) if (EASY_CODES[k] === it.code) easy = true;
+  if (Number(it.days) > 0) return (easy ? '빠르면 ' : '') + '영업일 ' + it.days + '일';
+  return it.addon ? '요청 후 안내' : '견적 후 안내';
+}
 
 // 논문 첨삭 추가 옵션이 쓸 수 있는 논문 유형
 export var EDIT_TYPES = ['master', 'doctor', 'journal', 'bachelor', 'report', 'youth', 'personal'];
@@ -186,7 +234,20 @@ export function computeQuote(catalog, input) {
   var main = null;
   var service = input.service;
 
-  if (service === 'paper') {
+  if (service === 'paper' && EASY_CODES[(input.paper || {}).task]) {
+    // 간편 신청서: 논문 작성(분량과 관계없이 한 가격)·PPT 제작은 정가, 무엇이든 요청은 요청을 보고 금액 안내
+    var ep = input.paper || {};
+    main = findItem(catalog, EASY_CODES[ep.task]) || findItem(DEFAULT_CATALOG, EASY_CODES[ep.task]);
+    if (main) {
+      // 가격표에서 견적형으로 돌려 둔 경우(price 0 또는 quoteOnly)에만 금액을 나중에 안내한다
+      if (main.quoteOnly || !main.price) {
+        lines.push({ code: main.code, name: main.name, qty: 1, unitPrice: 0, amount: 0, note: '요청을 보고 금액 안내', pending: true });
+        reasons.push('요청 내용을 확인한 뒤 금액과 일정을 먼저 안내드려요. 안내받은 금액을 결제하시면 바로 시작해요.');
+      } else lines.push(line(main));
+      days = main.days || 0;
+      includes = (main.includes || []).map(function (x) { return ep.pages ? String(x).replace('(고른 분량)', '(' + ep.pages + ' Page)') : String(x).replace('(고른 분량)', ''); });
+    }
+  } else if (service === 'paper') {
     var p = input.paper || {};
     var level = p.task === 'edit' && p.editLevel && p.editLevel !== 'basic' ? p.editLevel : '';
     main = findItem(catalog, paperItemCode(p.typeId, p.task, level));

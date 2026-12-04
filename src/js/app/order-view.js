@@ -86,7 +86,8 @@ export function isSimulation(o) {
   return !!(t && t.hasData === false && t.noDataPath === 'simulation') || (!o.input && !!o.quote && o.quote.mainCode === 'T-SIM');
 }
 
-const TASK_LABEL = { full: '논문 완성(전체 구성·본문)', edit: '논문 첨삭·교정', feedback: '교수님 피드백 반영', proposal: '연구계획서 작성' };
+const TASK_LABEL = { full: '논문 완성(전체 구성·본문)', edit: '논문 첨삭·교정', feedback: '교수님 피드백 반영', proposal: '연구계획서 작성', write: '논문 작성', fix: '수정·첨삭', ppt: '발표 PPT 제작', custom: '무엇이든 요청' };
+const EASY_TASKS = ['write', 'fix', 'ppt', 'custom'];
 const SURVEY_MODE = { full: '설문지 작성부터 설문 결과·통계 해석까지', new: '설문지 작성', edit: '설문지 점검·수정', feedback: '설문지 피드백 반영', analyze: '설문 응답 통계 분석·해석' };
 const SURVEY_TARGET = { auto: '추천 받기', student: '대학생', worker: '직장인', teacher: '교사', parent: '학부모', adult: '성인', nurse: '간호사' };
 const STAT_OUTPUT = { table: '논문 맞춤 통계분석 기본형', interp: '논문 맞춤 통계분석 표준형', chapter: '통계분석과 연구결과 작성', revise: '통계 재분석·피드백 반영' };
@@ -101,7 +102,9 @@ export function orderFacts(o) {
   if (o.service === 'paper' && i.paper) {
     const pt = PAPER_TYPES.find((t) => t.id === i.paper.typeId);
     if (c.topicKnown === 'free' && c.title) rows.push(['관심 주제', c.title]);
-    rows.push(['논문 유형', pt ? pt.label : i.paper.typeId], ['요청 작업', TASK_LABEL[i.paper.task] || i.paper.task]);
+    // 간편 신청서(2026-12-04)는 논문 유형을 고르지 않는다(요청사항에 적음)
+    if (!EASY_TASKS.includes(i.paper.task)) rows.push(['논문 유형', pt ? pt.label : i.paper.typeId]);
+    rows.push(['요청 작업', TASK_LABEL[i.paper.task] || i.paper.task]);
     // 첨삭은 한 가지 금액으로 받는다(2026-11-26 단순화). 예전에 단계를 골라 들어온 주문만 그 단계를 보여 준다
     const lv = i.paper.task === 'edit' ? editLevelOf(i.paper.editLevel || ((o.quote && editLevelOfCode(o.quote.mainCode)) || {}).id || 'basic') : null;
     if (lv && lv.id !== 'basic') rows.push(['첨삭 단계', lv.label]);

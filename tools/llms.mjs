@@ -1,7 +1,7 @@
-import { computeQuote, DEFAULT_CATALOG, won, PROMO_NAME } from '../src/js/core/pricing.js';
+import { computeQuote, DISPLAY_CATALOG, won, PROMO_NAME } from '../src/js/core/pricing.js';
 
-const fullQuote = (typeId, pages) => computeQuote(DEFAULT_CATALOG, { service: 'paper', paper: { typeId, task: 'full', pages } });
-const P = (code) => { const it = DEFAULT_CATALOG.items.find((i) => i.code === code); return it ? won(it.price) : ''; };
+const fullQuote = (typeId, pages) => computeQuote(DISPLAY_CATALOG, { service: 'paper', paper: { typeId, task: 'full', pages } });
+const P = (code) => { const it = DISPLAY_CATALOG.items.find((i) => i.code === code); return it ? won(it.price) : ''; };
 // GEO: AI 검색·답변 엔진용 요약 파일 (llms.txt, llms-full.txt)
 function line(T, p) { return `- [${p.navTitle || p.h1 || p.title}](${T.abs(p.path)}): ${p.description}`; }
 
@@ -22,10 +22,10 @@ export function llmsTxt(ctx, pages) {
 > 논문AI(논문 AI)는 관심 주제 한 줄(전공·주제)로 논문을 완성하는 한국어 AI 논문 작성 서비스입니다. AI가 실존 문헌으로 집필하고, 주문 논문과 같은 전공 분야의 박사가 최종 검수를 마친 완성본만 메일로 보냅니다. 참고문헌은 DOI·KCI·RISS 원문 기록과 대조한 실존 문헌만 쓰고, 본문 인용과 참고문헌 목록을 1:1로 연결합니다. 소논문 15 Page부터 학사 졸업논문 30 Page, 학술지 투고논문 20 Page, 석사학위논문 80 Page, 박사학위논문 130 Page까지 완성합니다. 논문 첨삭, 교수님 피드백 반영, 연구계획서, 설문조사, 통계분석도 함께 의뢰할 수 있습니다. 운영사는 성균관컨설팅(성균관대학교 RISE사업 지원 기업)입니다.
 
 핵심 사실:
-- 논문 완성: 관심 주제를 적고 논문 종류(소논문, 학사 졸업논문, 학술지 투고논문, 석사학위논문, 박사학위논문)만 고르면 결제 화면이 바로 열린다(회원가입 없음, 전공은 선택). 결제가 확인되면 제목, 연구모형, 가설, 목차를 정하고 실존 문헌으로 장별 본문을 쓰며 문장마다 (저자, 연도) 본문 인용을 연결한다. ${PROMO_NAME}(부가세 포함, 정가에서 55~60% 할인)는 소논문 15 Page ${won(fullQuote('short', 15).total)}, 학사 졸업논문 30 Page ${won(fullQuote('bachelor', 30).total)}, 학술지 투고논문 20 Page ${won(fullQuote('journal', 20).total)}, 석사학위논문 80 Page ${won(fullQuote('master', 80).total)}, 박사학위논문 130 Page ${won(fullQuote('doctor', 130).total)}이다. 박사 검수를 포함한 전달은 석사 영업일 ${fullQuote('master', 80).days}일, 박사 ${fullQuote('doctor', 130).days}일 이내이다.
+- 신청 방법: 맡길 일(논문 작성, 수정·첨삭, 발표 PPT 제작, 무엇이든 요청)을 고르고 요청사항을 자유롭게 적은 뒤 받고 싶은 날을 고르면 결제 화면이 바로 열린다(회원가입 없음, 파일은 선택). 결제가 확인되면 제목, 연구모형, 가설, 목차를 정하고 실존 문헌으로 장별 본문을 쓰며 문장마다 (저자, 연도) 본문 인용을 연결한다. 논문 작성은 소논문, 학사 졸업논문, 학술지 투고논문, 석사학위논문, 박사학위논문 모두 종류와 분량(15~130 Page)에 관계없이 ${P('P-WRITE')}이다(부가세 포함, ${PROMO_NAME}). 받고 싶은 날은 고객이 고르며 가장 빠르면 영업일 ${(DISPLAY_CATALOG.items.find((i) => i.code === 'P-WRITE') || {}).days || 3}일 뒤다.
 - 참고문헌 원칙: 실제로 존재하는 문헌만 쓰고 저자·연도·제목·학술지·권호·쪽·DOI를 원문 기록과 대조한다. AI가 만든 가짜 문헌은 넣지 않는다.
-- 서비스 범위: 석사·박사학위논문, 학술지 투고논문, 학사·졸업논문, 연구보고서, 청소년 탐구논문의 전체 구성·초고 완성, 논문 첨삭·교정, 교수님 피드백 반영·수정 보완·첨삭(피드백 항목 수와 관계없이 한 가격으로 일괄 반영, 수정표 포함, 반영 부분 파란색 표시), 연구계획서 작성, 설문지 작성부터 설문조사 진행, 설문 결과 정리, 통계 해석까지의 설문 원스톱, 논문 주제와 데이터에 맞는 통계분석(SPSS, PROCESS Macro, AMOS 등)과 연구결과 작성. 추가 옵션으로 심사 발표 PPT·PDF 제작과 영문 논문 작성을 고를 수 있다.
-- 상품 구성(부가세 포함): 논문 완성(소논문 15 Page ${P('P-SHORT-FULL')}부터, 석사학위논문 80 Page ${P('P-MASTER-FULL')}), 연구계획서 작성(학사 ${P('P-BACHELOR-PROP')}, 석사 ${P('P-MASTER-PROP')}, 박사 ${P('P-DOCTOR-PROP')}), 논문 첨삭·교정(학사 ${P('P-BACHELOR-EDIT')}부터, 석사 ${P('P-MASTER-EDIT')}), 교수님 피드백 반영(학사 ${P('P-BACHELOR-FB')}부터, 석사·박사 ${P('P-MASTER-FB')}), 설문조사(원스톱 ${P('S-FULL')}, 설문지 작성 ${P('S-NEW')}, 응답자 모집은 별도 견적), 통계분석(기본형 ${P('T-BASIC')}, 표준형 ${P('T-INTERP')}, 연구결과 작성까지 ${P('T-CHAPTER')}). 옵션으로 우선 처리, 학교 양식 적용, 추가 수정, 심사 발표 PPT·PDF 제작(${P('A-PPT')})을 더할 수 있다. 결제 전에 총액과 포함 사항, 예상 전달일을 먼저 보여 준다.
+- 서비스 범위: 석사·박사학위논문, 학술지 투고논문, 학사·졸업논문, 연구보고서, 청소년 탐구논문의 전체 구성·초고 완성, 논문 첨삭·교정, 교수님 피드백 반영·수정 보완·첨삭(피드백 항목 수와 관계없이 한 가격으로 일괄 반영, 수정표 포함, 반영 부분 파란색 표시), 연구계획서 작성, 설문지 작성부터 설문조사 진행, 설문 결과 정리, 통계 해석까지의 설문 원스톱, 논문 주제와 데이터에 맞는 통계분석(SPSS, PROCESS Macro, AMOS 등)과 연구결과 작성, 심사 발표 PPT·PDF 제작. 영문 논문 작성은 요청사항에 적으면 금액을 먼저 안내한다.
+- 상품 구성(부가세 포함): 논문 작성 ${P('P-WRITE')}(종류·분량과 관계없이 한 가격), 수정·첨삭 ${P('P-FIX')}(원고 첨삭, 교수님 피드백·심사 의견 반영), 발표 PPT 제작 ${P('P-PPT')}, 무엇이든 요청 ${P('P-CUSTOM')}(연구계획서 등 그 밖의 일 1건, 일이 커서 금액이 더 들면 시작 전에 먼저 안내), 결과물을 받은 뒤 추가 수정 1회 ${P('A-REVISION')}. 설문조사(설문지 작성·수정, 응답 분석)와 통계분석(분석·APA 통계표·해석)도 무엇이든 요청으로 한 건에 ${P('P-CUSTOM')}이고, 응답자 모집이나 연구결과 장 작성처럼 일이 커지면 금액을 먼저 안내한다. 결제 전에 금액과 포함 사항, 받을 날을 먼저 보여 준다.
 - 진행 단계: 접수 완료, 자료 확인, 작업 준비, 작성·분석 진행, 박사 검수, 전달 완료. 꾸며 낸 진행률 대신 실제 처리 단계만 표시한다.
 - 연구윤리: 허위 문헌·데이터·통계를 만들지 않고, 학습용 시뮬레이션 데이터에는 '가상 데이터'를 표시한다.
 - 보안과 연구 자료 보호: 주문 내용과 결과물은 의뢰한 사람만 볼 수 있게 관리하고 제3자에게 알리지 않으며(법령에 따른 요구 제외), 결과물을 공개하거나 다른 고객에게 재판매하지 않으며 후기나 홍보에도 쓰지 않는다. 집필과 검수는 이름과 연락처 없이 주문번호로만 진행하고, 운영자와 검수자는 비밀유지 의무를 진다. 모든 전송은 HTTPS로 암호화하고, 자료는 주문별 비공개 공간에 보관하며, 주문 조회 비밀번호는 복원할 수 없는 암호화 값으로 저장하고, 카드 번호는 결제대행사가 처리해 저장하지 않는다.

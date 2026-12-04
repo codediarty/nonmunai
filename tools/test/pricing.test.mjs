@@ -1,6 +1,6 @@
 // 가격 계산 단위 테스트 (TESTS.md 22, 23, 40 일부)
 import assert from 'node:assert/strict';
-import { DEFAULT_CATALOG, computeQuote, addBusinessDays, includesFor, listPriceFor, discountRate, pageLabel, EDIT_TYPES, editLevelOfCode, paperItemCode, QUOTE_AMOUNTS, isQuoteAmount } from '../../src/js/core/pricing.js';
+import { DEFAULT_CATALOG, computeQuote, addBusinessDays, includesFor, listPriceFor, discountRate, pageLabel, EDIT_TYPES, editLevelOfCode, paperItemCode, QUOTE_AMOUNTS, isQuoteAmount, displayCatalogFrom, daysText } from '../../src/js/core/pricing.js';
 
 export const tests = [];
 const t = (name, fn) => tests.push({ name, fn });
@@ -16,8 +16,8 @@ t('논문 유형·작업 변경 시 가격 즉시 변경', () => {
 });
 t('추가 분량·옵션 가산', () => {
   const q = computeQuote(DEFAULT_CATALOG, { service: 'paper', paper: { typeId: 'master', task: 'full', pages: 85 }, addons: { priority: true, format: true, revisions: 1 } });
-  // 99,000(80 Page) + 추가 5 Page(1블록×19,000) + 우선 처리 29,000 + 양식 19,000 + 추가 수정 19,000
-  assert.equal(q.total, 99000 + 19000 + 29000 + 19000 + 19000);
+  // 99,000(80 Page) + 추가 5 Page(1블록×19,000) + 우선 처리 29,000 + 양식 19,000 + 추가 수정 49,000(2026-12-04부터)
+  assert.equal(q.total, 99000 + 19000 + 29000 + 19000 + 49000);
   assert.equal(q.payableNow, true);
 });
 t('피드백 반영은 항목 수와 관계없이 한 가격', () => {
@@ -164,4 +164,43 @@ t('정가와 할인 행사 할인율', () => {
   assert.equal(listPriceFor('P-SHORT-FULL', 120000), 0);
   assert.equal(discountRate(0, 99000), 0);
   assert.equal(pageLabel(80), '80 Page');
+});
+
+t('간편 신청서(2026-12-04): 논문 작성 99,000원(분량과 관계없이), 수정·첨삭·PPT·무엇이든 요청 49,000원', () => {
+  const q = (task, pages) => computeQuote(DEFAULT_CATALOG, { service: 'paper', paper: { typeId: 'master', task, pages }, addons: {} });
+  for (const n of [10, 30, 80, 130, 300, null]) assert.equal(q('write', n).total, 99000, String(n));
+  assert.equal(q('write', 130).lines.length, 1, '추가 분량 줄 없음');
+  assert.equal(q('fix').total, 49000);
+  assert.equal(q('ppt').total, 49000);
+  const c = q('custom');
+  assert.equal(c.quoteRequired, false);
+  assert.equal(c.payableNow, true);
+  assert.equal(c.total, 49000);
+  assert.equal(c.mainCode, 'P-CUSTOM');
+  // 가격표에서 견적형(0원)으로 돌리면 금액은 나중에 안내
+  const quoteCat = { ...DEFAULT_CATALOG, items: DEFAULT_CATALOG.items.map((i) => (i.code === 'P-CUSTOM' ? { ...i, price: 0 } : i)) };
+  const cq = computeQuote(quoteCat, { service: 'paper', paper: { task: 'custom' }, addons: {} });
+  assert.equal(cq.quoteRequired, true);
+  assert.equal(cq.total, 0);
+  // 서버 가격표에 아직 없어도(시트에 새 상품이 더해지기 전) 기본 가격표로 계산
+  const old = { ...DEFAULT_CATALOG, items: DEFAULT_CATALOG.items.filter((i) => !/^P-(WRITE|FIX|PPT|CUSTOM)$/.test(i.code)) };
+  assert.equal(computeQuote(old, { service: 'paper', paper: { task: 'write', pages: 50 }, addons: {} }).total, 99000);
+});
+
+t('안내 문구 가격(2026-12-04): 논문 완성은 논문 작성 가격, 첨삭·피드백·계획서와 설문·통계는 한 건 가격, 견적형·추가 옵션·심화 단계는 그대로', () => {
+  const d = displayCatalogFrom(DEFAULT_CATALOG);
+  const p = (code) => d.items.find((i) => i.code === code);
+  for (const c of ['P-MASTER-FULL', 'P-DOCTOR-FULL', 'P-SHORT-FULL', 'P-YOUTH-FULL']) assert.equal(p(c).price, 99000, c);
+  for (const c of ['P-MASTER-EDIT', 'P-MASTER-FB', 'P-DOCTOR-PROP', 'S-FULL', 'S-NEW', 'S-ANALYZE', 'T-BASIC', 'T-INTERP', 'T-CHAPTER', 'T-SIM']) assert.equal(p(c).price, 49000, c);
+  assert.equal(p('P-MASTER-FULL').unitPrice, 0, '추가 분량 요금 없음');
+  assert.equal(p('S-RECRUIT').quoteOnly, true, '응답자 모집은 견적형 그대로');
+  assert.equal(p('T-ADV').price, 19000, '추가 옵션은 그대로');
+  assert.equal(p('P-MASTER-EDIT2').price, 200000, '심화 첨삭은 추가 작업 금액 기준이라 그대로');
+  // 실제 결제 가격표는 바뀌지 않음
+  assert.equal(DEFAULT_CATALOG.items.find((i) => i.code === 'S-FULL').price, 149000);
+  // 가격표 납기 칸: 간편 신청 상품은 가장 빠른 날, 일정 없는 추가 옵션은 요청 후 안내
+  assert.equal(daysText(p('P-WRITE')), '빠르면 영업일 3일');
+  assert.equal(daysText(p('P-MASTER-FULL')), '영업일 5일');
+  assert.equal(daysText(p('A-REVISION')), '요청 후 안내');
+  assert.equal(daysText(p('S-RECRUIT')), '견적 후 안내');
 });

@@ -1,7 +1,7 @@
 // 공통 섹션 조각
 import { buildDesign, tocToText } from '../js/core/engine.js';
 import { renderModelSVG } from '../js/core/model-svg.js';
-import { DEFAULT_CATALOG, won, computeQuote, listPriceFor, offText } from '../js/core/pricing.js';
+import { DISPLAY_CATALOG, won, computeQuote, displayListFor, offText, daysText } from '../js/core/pricing.js';
 import { esc, readLineHtml, factsHtml, tocHtml } from '../js/core/render.js';
 
 // 참고 문헌(APA 7판) 한 줄: *기울임*은 <i>로, 주소는 새 창 링크로(한글 주소는 href만 인코딩). G*Power처럼 낱말 안의 별표는 그대로 둔다
@@ -34,19 +34,28 @@ ${topic ? `<form class="cta-form" action="${T.u(topic === 'free' ? '/free/' : '/
 </div></section>`;
 }
 
-export function item(code) { return DEFAULT_CATALOG.items.find((i) => i.code === code); }
+export function item(code) { return DISPLAY_CATALOG.items.find((i) => i.code === code); }
 export function price(code) { const it = item(code); return it ? won(it.price) : ''; }
 // 소논문 추가 분량 문구(가격표로 계산): 예) "4쪽 추가마다 9,000원"
-export function shortExtra() { const s = item('P-SHORT-FULL'); return s ? `${s.unitSize} Page 추가마다 ${won(s.unitPrice)}` : ''; }
+// 추가 분량 문구: 2026-12-04 단일가부터는 분량과 관계없이 같은 가격
+export function shortExtra() { const s = item('P-SHORT-FULL'); return !s ? '' : Number(s.unitPrice) > 0 ? `${s.unitSize} Page 추가마다 ${won(s.unitPrice)}` : '분량과 관계없이 같은 가격'; }
 
+// 상품 네 가지와 추가 수정은 이름 아래에 무엇이 같은 가격인지 한 줄로 적는다(2026-12-04 단일가)
+const PT_NOTE = {
+  'P-WRITE': '논문 종류·분량과 관계없이 한 가격',
+  'P-FIX': '원고 첨삭·교수님 피드백 반영 모두',
+  'P-PPT': '발표 자료·PDF·발표 스크립트',
+  'P-CUSTOM': '연구계획서·설문지·통계분석 등 1건',
+  'A-REVISION': '결과물을 받은 뒤 수정 1회 더',
+};
 export function priceTable(T, codes, { caption = '', compact = false } = {}) {
   const rows = codes.map((c) => {
     const it = item(c);
     if (!it) return '';
     const ul = it.unitLabel === '쪽' ? ' Page' : (it.unitLabel || '');
     const unit = it.baseUnits ? `기준 ${it.baseUnits}${ul}` : '';
-    const list = listPriceFor(c, it.price);
-    return `<tr><th scope="row"><span class="pt-name">${esc(it.name)}</span>${it.task === 'feedback' || it.task === 'revise' ? `<span class="pt-unit">${compact ? '항목 수와 관계없이 한 가격' : '항목 수와 관계없이 일괄 반영 · 수정표 포함'}</span>` : unit ? `<span class="pt-unit">${unit}${compact ? '' : ` · 추가 ${it.unitSize}${ul}당 ${won(it.unitPrice)}`}</span>` : ''}</th><td class="pt-days" data-days="${esc(c)}">${it.days ? `영업일 ${it.days}일` : '견적 후 안내'}</td><td class="pt-price num" data-price="${esc(c)}">${list ? `<s class="pt-list">${won(list)}</s>` : ''}${it.quoteOnly ? '별도 견적' : won(it.price)}</td></tr>`;
+    const list = displayListFor(c, it.price);
+    return `<tr><th scope="row"><span class="pt-name">${esc(it.name)}</span>${PT_NOTE[c] ? `<span class="pt-unit">${PT_NOTE[c]}</span>` : it.task === 'feedback' || it.task === 'revise' ? `<span class="pt-unit">${compact ? '항목 수와 관계없이 한 가격' : '항목 수와 관계없이 일괄 반영 · 수정표 포함'}</span>` : unit && !(Number(it.unitPrice) > 0) ? '<span class="pt-unit">분량과 관계없이 한 가격</span>' : unit ? `<span class="pt-unit">${unit}${compact ? '' : ` · 추가 ${it.unitSize}${ul}당 ${won(it.unitPrice)}`}</span>` : ''}</th><td class="pt-days" data-days="${esc(c)}">${daysText(it)}</td><td class="pt-price num" data-price="${esc(c)}">${list ? `<s class="pt-list">${won(list)}</s>` : ''}${it.quoteOnly ? '별도 견적' : won(it.price)}</td></tr>`;
   }).join('');
   return `<div class="table-wrap"><table class="price-table">${caption ? `<caption>${esc(caption)}</caption>` : ''}<thead><tr><th scope="col">상품</th><th scope="col">기본 납기</th><th scope="col">가격(부가세 포함)</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
@@ -104,7 +113,7 @@ export { tocToText };
 
 // 논문 완성 가격 카드(소논문·학사·학술지·석사·박사): 고르기만 하면 그 종류로 주문서가 열린다. 정가와 할인 표시(온라인 단독가)를 함께 보여 준다(동작은 js/app/tiers.js)
 // 포함 내용은 다섯 종류가 같아서 카드마다 반복하지 않고 카드 아래 한 줄로 모은다
-export const fullQuote = (typeId, pages) => computeQuote(DEFAULT_CATALOG, { service: 'paper', paper: { typeId, task: 'full', pages } });
+export const fullQuote = (typeId, pages) => computeQuote(DISPLAY_CATALOG, { service: 'paper', paper: { typeId, task: 'full', pages } });
 const wonNum = (n) => Math.round(Number(n) || 0).toLocaleString('ko-KR');
 export const TIERS = [
   { kind: '소논문', pages: 15, typeId: 'short', info: ['/ai-thesis/', 'AI 논문 자동작성 안내'], desc: '수업 과제, 학회 발표', cta: '소논문 의뢰하기' },
@@ -118,7 +127,7 @@ export const TIER_INCLUDES = ['실존 참고문헌과 본문 인용(APA 7판)', 
 function tierCard(T, { kind, pages, typeId, desc, featured = false, cta, info }) {
   const q = fullQuote(typeId, pages);
   const code = q.lines[0] ? q.lines[0].code : '';
-  const list = listPriceFor(code, q.total);
+  const list = displayListFor(code, q.total);
   const href = `${T.u('/paper/new/')}?${new URLSearchParams({ type: typeId, task: 'full' })}`;
   return `<article class="tier${featured ? ' is-featured' : ''}" data-tier="${typeId}" data-pages="${pages}">
 <div class="tier-hd"><h3 class="tier-name">${esc(kind)}<span class="tier-pg num">${pages} Page</span></h3>${featured ? '<span class="tier-flag">가장 많이 선택</span>' : ''}</div>
@@ -128,6 +137,52 @@ function tierCard(T, { kind, pages, typeId, desc, featured = false, cta, info })
 <a class="btn ${featured ? 'btn-primary' : 'btn-dark'} btn-block tier-go" href="${href}">${esc(cta)}</a>
 ${info ? `<a class="tier-more" href="${T.u(info[0])}">${esc(info[1])}</a>` : ''}
 </article>`;
+}
+
+// 가격판(2026-12-04 운영자 요청 '간결하게, 있어 보이게'): 가격이 두 가지라는 것을 그대로 보여 준다.
+// 왼쪽 남색 판은 논문 작성(종류·분량과 관계없이 한 가격), 오른쪽은 그 밖의 모든 일(한 건에 같은 가격)과 맡길 일 목록.
+// 누르면 간편 신청서가 그 일로 열린다. 금액은 가격표(P-WRITE·P-FIX·P-PPT·P-CUSTOM)에서 읽고, 운영 가격은 tiers.js가 data-code로 다시 채운다.
+// 오른쪽 목록 가운데 대표 금액(P-FIX)과 다른 금액이 생기면 그 줄에만 금액을 따로 적는다
+export const EASY = [
+  { code: 'P-WRITE', task: 'write', name: '논문 작성', desc: '석사·박사·학사·소논문·학술지' },
+  { code: 'P-FIX', task: 'fix', name: '수정·첨삭', desc: '원고 첨삭, 교수님·심사 의견 반영' },
+  { code: 'P-PPT', task: 'ppt', name: 'PPT 제작', desc: '심사 발표 자료와 발표 스크립트' },
+  { code: 'P-CUSTOM', task: 'research', name: '설문조사·통계분석', desc: '설문지, 응답 분석, SPSS 통계' },
+  { code: 'P-CUSTOM', task: 'custom', name: '무엇이든 요청', desc: '연구계획서 등 그 밖의 일' },
+];
+const numOf = (code) => { const it = item(code); return it ? won(it.price).replace('원', '') : ''; };
+// 신청서에서 고를 수 있는 분량(서버 설정 easyPages 기본값과 같게)
+const PAGE_CHOICES = [15, 20, 30, 50, 80, 100, 130];
+export function easyCards(T, { trust = true } = {}) {
+  const go = (task) => `${T.u('/paper/new/')}?task=${task}`;
+  const base = item('P-FIX');
+  const rows = EASY.slice(1).map((e) => {
+    const it = item(e.code);
+    const own = it && base && Number(it.price) !== Number(base.price) ? `<span class="pb-row-p"><b class="num" data-code="${e.code}">${numOf(e.code)}</b>원</span>` : '';
+    return `<li><a class="pb-row" href="${go(e.task)}" data-easy="${e.code}"><span class="pb-row-t"><b>${esc(e.name)}</b><small>${esc(e.desc)}</small></span>${own}${T.icon('arrow-right')}</a></li>`;
+  }).join('');
+  return `<div class="pb">
+<a class="pb-main" href="${go('write')}" data-easy="P-WRITE">
+<span class="pb-k">논문 작성</span>
+<span class="pb-price"><b class="num" data-code="P-WRITE">${numOf('P-WRITE')}</b>원</span>
+<span class="pb-note">석사·박사·학사·소논문·학술지 모두 같은 가격이에요.</span>
+<span class="pb-pages"><span class="pb-pages-k">분량(Page)은 고르기만 하면 돼요</span><span class="pb-chips">${PAGE_CHOICES.map((n) => `<span class="num">${n}</span>`).join('')}</span></span>
+<ul class="pb-inc">${TIER_INCLUDES.map((x) => `<li>${T.icon('check')}<span>${esc(x)}</span></li>`).join('')}</ul>
+<span class="pb-go">논문 작성 신청하기${T.icon('arrow-right')}</span>
+</a>
+<div class="pb-side">
+<div class="pb-side-hd"><span class="pb-k">그 밖의 모든 일</span>
+<span class="pb-price"><b class="num" data-code="P-FIX">${numOf('P-FIX')}</b>원</span>
+<span class="pb-note">무엇을 맡기든 한 건에 같은 가격이에요.</span></div>
+<ul class="pb-list">${rows}</ul>
+</div>
+</div>
+<p class="pb-foot">결과물을 받은 뒤 수정이 더 필요하면 추가 수정 1회 <b class="num" data-code="A-REVISION">${numOf('A-REVISION')}</b>원이에요. 일이 커서 금액이 더 들 때만 시작 전에 먼저 알려 드려요. 모든 가격은 부가세 포함이에요.</p>${trust ? `
+<ul class="pb-trust">
+<li>${T.icon('timer')}요청사항만 적는 1분 신청, 회원가입 없음</li>
+<li>${T.icon('credit-card')}카드·간편결제·계좌이체</li>
+<li>${T.icon('calendar-check')}받고 싶은 날 직접 선택</li>
+</ul>` : ''}`;
 }
 
 export function pageTiers(T) {

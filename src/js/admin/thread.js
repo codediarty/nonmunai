@@ -1,7 +1,8 @@
 // 요청 흐름(2026-12-03 운영자 요청 '추가사항도 쭉 이어지게 붙여서 나한테는 하나로'):
 // 주문서 → 이어서 들어온 고객 문의·메일로 받은 요청·추가 자료·운영자 답장을 시간순 한 줄기로 보여 주고,
 // 고객이 contact@skkc.co.kr 같은 메일로 따로 보낸 내용은 '메일로 받은 내용 붙이기'로 이 흐름에 이어 붙인다
-import { aapi, esc, toast, fmtAt, confirmBox, busy, authLost } from './core.js';
+import { aapi, esc, toast, fmtAt, confirmBox, busy, authLost, copyText } from './core.js';
+import { orderFacts } from '../app/order-view.js';
 import { blobToBase64, base64ToBlob, saveBlob, fmtSize } from '../app/files.js';
 
 const MAX_MB = 20;
@@ -28,8 +29,47 @@ ${rows.length ? `<ol class="th-list">${rows.join('')}</ol>` : ''}
 <div class="th-act"><button class="btn btn-ghost btn-xs" type="button" data-th-mail>메일로 받은 내용 붙이기</button><small class="muted">고객이 메일로 따로 보낸 요청·첨부를 이 주문에 이어 붙여요(고객에게는 아무것도 가지 않아요)</small></div></div>`;
 }
 
+// 요청 전체를 한 덩어리로(2026-12-04 운영자 요청 '고객 요청 의뢰랑 추가한 거 다 포함해서 하나로 통으로 보이고 그대로 복사하게'):
+// 주문서 요청, 이어서 들어온 고객 요청(문의·메일·수정 요청·보완 자료)과 받은 첨부를 시간순으로 이어 쓴 글.
+// 운영자 답장은 넣지 않는다(고객이 원하는 것만). 같은 때 들어온 첨부는 그 요청 아래에 붙인다
+export function mergedRequest(o) {
+  const c = ((o.input || {}).common) || {};
+  const head = [`[요청 전체] ${o.orderNo}${o.productName ? ` · ${o.productName}` : ''}`];
+  const facts = o.input ? orderFacts(o).filter(([k]) => k !== '요청 사항' && k !== '올린 자료') : [];
+  if (facts.length) head.push(facts.map(([k, v]) => `${k}: ${v}`).join(' · '));
+  const blocks = [{ title: `주문서 (${fmtAt(o.createdAt)})`, lines: [String(c.request || '').trim() || '(따로 적은 요청 없음)'], at: o.createdAt }];
+  for (const t of o.thread || []) {
+    if (!t || t.from === 'admin') continue;
+    const last = blocks[blocks.length - 1];
+    if (t.kind === 'file') {
+      const name = t.name || t.text;
+      const near = last && last.at && Math.abs(new Date(t.at) - new Date(last.at)) <= 3 * 60000;
+      if (near) last.lines.push(`[첨부] ${name}`);
+      else blocks.push({ title: `${t.label} (${fmtAt(t.at)})`, lines: [`[첨부] ${name}`], at: t.at });
+      continue;
+    }
+    const text = String(t.text || '').trim();
+    if (text) blocks.push({ title: `${t.label} (${fmtAt(t.at)})`, lines: [text], at: t.at });
+  }
+  const files = ((o.files && o.files.customer) || []).map((f) => f.name);
+  const out = [head.join('\n'), ...blocks.map((b) => `■ ${b.title}\n${b.lines.join('\n')}`)];
+  if (files.length) out.push(`■ 받은 첨부 전체 ${files.length}개\n${files.map((n) => `- ${n}`).join('\n')}`);
+  return out.join('\n\n');
+}
+
+export function mergedHtml(o) {
+  const n = (o.thread || []).filter((t) => t && t.from !== 'admin').length;
+  return `<div class="rq-all"><div class="rq-h"><b>요청 전체</b><small>${n ? `주문서와 이어서 들어온 요청 ${n}건을` : '주문서 요청을'} 시간순으로 하나로 모았어요(아래가 최신)</small>
+<span class="rq-act"><button class="btn btn-dark btn-xs" type="button" data-rq-copy>전체 복사</button><button class="btn btn-ghost btn-xs" type="button" data-th-mail>메일로 받은 내용 붙이기</button></span></div>
+<pre class="rq-text">${esc(mergedRequest(o))}</pre></div>`;
+}
+
 // 흐름 안의 파일 받기와 '메일로 받은 내용 붙이기'. 붙이면 onDone(바뀐 주문)
 export function bindThread(scope, o, onDone) {
+  scope.querySelectorAll('[data-rq-copy]').forEach((b) => b.addEventListener('click', async () => {
+    const ok = await copyText(mergedRequest(o));
+    toast(ok ? '요청 전체를 복사했어요.' : '복사하지 못했어요. 글을 길게 눌러 직접 복사해 주세요.', { error: !ok });
+  }));
   scope.querySelectorAll('[data-th-dl]').forEach((b) => b.addEventListener('click', async () => {
     busy(b, true);
     try {

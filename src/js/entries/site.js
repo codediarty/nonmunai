@@ -42,9 +42,11 @@ if (document.querySelector('[data-price]')) {
     if (!A.apiReady()) return;
     const c = await A.loadConfig();
     if (!c || c.offline || !c.catalog) return;
-    const find = (code) => (c.catalog.items || []).find((i) => i.code === code);
+    // 안내 문구와 같은 단일가로(2026-12-04): 예전 논문 상품은 논문 작성·수정·첨삭 가격으로 보여 준다
+    const cat = P.displayCatalogFrom(c.catalog);
+    const find = (code) => (cat.items || []).find((i) => i.code === code);
     for (const el of $$('[data-price]')) { const it = find(el.dataset.price); if (it) el.textContent = it.quoteOnly ? '별도 견적' : P.won(it.price); }
-    for (const el of $$('[data-days]')) { const it = find(el.dataset.days); if (it) el.textContent = it.days ? `영업일 ${it.days}일` : '견적 후 안내'; }
+    for (const el of $$('[data-days]')) { const it = find(el.dataset.days); if (it) el.textContent = P.daysText(it); }
   }).catch(() => { /* 기본 가격 그대로 둔다 */ });
 }
 

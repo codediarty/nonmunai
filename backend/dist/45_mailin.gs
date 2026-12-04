@@ -9,6 +9,7 @@
  * 주문 고객이 아닌 메일(다른 사업 메일, 결제 알림 등)은 아무것도 저장하지 않는다.
  * 운영자가 고객에게 보낸 답장이 들어오면(숨은참조, 전달) '운영자 메일 답장'으로 붙이고 고객 화면에는 보이지 않는다.
  * 주문 찾기: 제목의 주문번호(RE: [논문AI] ... (NA261203-XXXX)) → 없으면 보낸 주소로 진행 중인 가장 최근 주문.
+ * 아임웹 '주문에 대한 결제가 완료되었습니다' 메일은 46_imweb으로 넘겨 논문AI 결제를 자동으로 확인한다(2026-12-04).
  *
  * 켜기: 편집기에서 installMailIn()을 한 번 실행(Gmail 읽기 권한 승인). 끄기: 설정 mailIn을 false로.
  */
@@ -142,6 +143,18 @@ function storeMailFiles_(o, atts, at) {
   return notes;
 }
 
+// 같은 메일을 이미 붙였는지: 같은 주문에 '메일로 받은 요청'이 앞뒤 10분 안에 있고 본문 첫머리가 같으면
+function sameMailMsg_(orderNo, at, text) {
+  var head = String(text || '').replace(/\s+/g, '').slice(0, 40);
+  var atMs = at ? toDate_(at).getTime() : 0;
+  return messagesFor_(orderNo).some(function (mm) {
+    if (mm.from !== 'customer' || mm.type !== 'email') return false;
+    var d = toDate_(mm.at);
+    if (!d || !atMs || Math.abs(d.getTime() - atMs) > 600000) return false;
+    return !head || String(mm.text || '').replace(/\s+/g, '').indexOf(head) >= 0;
+  });
+}
+
 function customerMail_(m, ctx, addr, subject, text, at, nos) {
   var hit = pickOrder_(ctx, [addr], nos);
   if (!hit) return 'skip';
@@ -152,6 +165,17 @@ function customerMail_(m, ctx, addr, subject, text, at, nos) {
   var notes = storeMailFiles_(o, atts.slice(0, 10), at);
   text = clean_(text, 3500);
   if (!text && !notes.length) return 'empty';
+  // 이미 붙인 메일을 다시 받은 경우(운영자가 지난 메일을 전달해 첨부만 다시 넣을 때 등, 2026-12-04): 본문은 다시 붙이지 않고 새 첨부만 저장
+  if (sameMailMsg_(o.orderNo, at, text)) {
+    var fresh = notes.filter(function (n) { return /고객 자료에 저장함$/.test(n); });
+    if (!fresh.length) return 'dup';
+    addHistory_(o.orderNo, '', '', 'system', '이미 붙인 메일의 첨부를 저장함: ' + fresh.join(', ').slice(0, 300));
+    log_('mailin', o.orderNo + ' ← ' + addr + ' 첨부만 ' + fresh.length);
+    if (String(setting_('mailInNotify')).toLowerCase() !== 'false') {
+      try { notifyOperator_(o, '메일로 받은 요청', subject, { text: '이미 붙인 메일의 첨부 파일을 고객 자료에 저장했어요.\n\n' + fresh.join('\n') }); } catch (e) { log_('mailin_notify', e.message); }
+    }
+    return 'customer';
+  }
   var other = String(o.email || '').toLowerCase() !== addr ? '\n\n(보낸 주소: ' + addr + ')' : '';
   var body = (text || '(본문 없이 첨부만 보냄)') + (notes.length ? '\n\n' + notes.join('\n') : '') + other;
   // 운영자도 같은 메일을 받은 메일함에서 보므로 '답하지 않은 메시지'로 세지 않는다
@@ -182,6 +206,8 @@ function ingestMail_(m, ctx) {
   var fromAddr = emailsIn_(m.getFrom())[0] || '';
   if (!fromAddr || fromAddr === ctx.me) return 'self';
   var subject = String(m.getSubject() || '');
+  // 아임웹 결제 완료 메일(운영 주소나 아임웹이 보낸 것만): 논문AI 결제를 자동 확인한다(46_imweb, 2026-12-04)
+  if (IMWEB_PAID_RE.test(subject) && (ctx.ops[fromAddr] || IMWEB_FROM_RE.test(fromAddr))) return imwebPaidMail_(m, ctx);
   var plain = String(m.getPlainBody() || '');
   var nos = subject.match(ORDER_NO_RE) || [];
   if (!ctx.ops[fromAddr]) return customerMail_(m, ctx, fromAddr, subject, stripQuoted_(plain), m.getDate(), nos);
@@ -212,7 +238,7 @@ function mailInRun_() {
   var from = since - MAILIN_OVERLAP_MS;
   var seen = {};
   try { seen = JSON.parse(p.getProperty('MAILIN_SEEN') || '{}') || {}; } catch (e) { seen = {}; }
-  var res = { checked: 0, attached: 0, replies: 0 };
+  var res = { checked: 0, attached: 0, replies: 0, paid: 0 };
   var fresh = [];
   GmailApp.search('in:anywhere after:' + Math.floor(from / 1000), 0, MAILIN_MAX_THREADS).forEach(function (t) {
     t.getMessages().forEach(function (m) {
@@ -234,6 +260,7 @@ function mailInRun_() {
       var r = ingestMail_(f.m, ctx);
       if (r === 'customer') res.attached++;
       if (r === 'reply') res.replies++;
+      if (r === 'paid' || r === 'added') res.paid++;
     } catch (e) { log_('mailin_error', String(e.message || e).slice(0, 300)); }
   });
   // 다시 읽을 일이 없는 메일(겹쳐 읽는 구간보다 앞)은 기록에서 지운다

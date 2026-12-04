@@ -75,6 +75,7 @@ var DEFAULT_SETTINGS = {
   holidays: ['2026-12-25,2027-01-01,2027-02-16,2027-02-17,2027-02-18,2027-03-01', '쉬는 날(예정일 계산에서 제외)'],
   retentionDays: ['90', '전달 완료 후 파일 보관 일수(지나면 자동 삭제)'],
   revisionDays: ['30', '전달 후 수정 요청을 받는 일수'],
+  easyPages: ['15,20,30,50,80,100,130', '간편 신청서에서 고를 수 있는 논문 분량(Page, 쉼표로 구분). 금액은 분량과 관계없이 같음'],
   draftExpireDays: ['3', '제출하지 않은 작성 중 주문 자동 정리 일수'],
   unpaidExpireDays: ['30', '결제하지 않은 주문 자동 취소 일수'],
   maxFileMB: ['20', '파일 1개 최대 용량(MB)'],
@@ -96,7 +97,7 @@ var DEFAULT_SETTINGS = {
 };
 
 var PUBLIC_SETTING_KEYS = ['siteName', 'siteUrl', 'skkcEnabled', 'skkcCustomUrl', 'skkcLinks', 'skkcProducts', 'skkcUnitUrl', 'skkcUnitPrice', 'bankEnabled', 'bankName', 'bankAccount', 'bankHolder', 'tossEnabled', 'tossClientKey',
-  'dailyCapacity', 'holidays', 'maxFileMB', 'bizName', 'bizCeo', 'bizNo', 'bizMailOrder', 'bizAddress', 'bizPhone', 'bizEmail', 'noticeBanner', 'addonServices', 'retentionDays', 'revisionDays', 'replyTo'];
+  'dailyCapacity', 'holidays', 'maxFileMB', 'bizName', 'bizCeo', 'bizNo', 'bizMailOrder', 'bizAddress', 'bizPhone', 'bizEmail', 'noticeBanner', 'addonServices', 'retentionDays', 'revisionDays', 'replyTo', 'easyPages'];
 
 /* ------------------------------------------------------------------ 속성·저장소 */
 function props_() { return PropertiesService.getScriptProperties(); }

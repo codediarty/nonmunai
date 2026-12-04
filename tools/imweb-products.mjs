@@ -253,9 +253,12 @@ for (const p of products) {
     const pt = pitch(p);
     const isEn = p.code === 'A-ENGLISH';
     const priceText = isEn ? `${p.unit.size} Page마다 ${won(p.price)}` : won(p.price);
+    // 추가 수정(2026-12-04): 결과물을 받은 뒤 이 상품만 따로 결제해도 결제 완료 메일로 주문을 찾아 수정 횟수가 자동으로 늘어난다
     const howTo = isEn
       ? `${esc(p.applies)}에 더할 수 있어요. 논문AI 주문서에서 영문 논문 작성을 고르면 원고 분량에 맞춰 단위 수가 계산돼요. 결제 화면에 나온 단위 수만큼 이 상품을 담아 본 상품과 함께 한 번에 결제해 주세요.`
-      : `${esc(p.applies)}에 더할 수 있어요. 논문AI 주문서에서 이 옵션을 고르면 결제 화면에 본 상품과 함께 안내되니, 장바구니에 함께 담아 한 번에 결제해 주세요.`;
+      : p.code === 'A-REVISION'
+        ? `결과물을 받은 뒤 수정이 더 필요하면 이 상품만 따로 결제하시면 돼요. 주문할 때 적은 이름으로 결제하시면 논문AI 주문에 자동으로 더해지고, 주문 페이지에서 바로 수정 요청을 남기실 수 있어요. 여러 번이 필요하면 수량을 늘려 주세요.`
+        : `${esc(p.applies)}에 더할 수 있어요. 논문AI 주문서에서 이 옵션을 고르면 결제 화면에 본 상품과 함께 안내되니, 장바구니에 함께 담아 한 번에 결제해 주세요.`;
     body = hero(KICK(p), pt.who.length ? esc(pt.head).replace(/, /, ',<br>') : esc(p.lines.join(' ')), `${p.name.replace('[논문AI] ', '')} · ${priceText}`) + TRUST + SECRET
       + (pt.who.length ? sec('이런 분께 맞습니다', checks(pt.who)) : '')
       + sec(pt.who.length ? '받는 결과물' : '무엇이 달라지나요', checks(p.includes))

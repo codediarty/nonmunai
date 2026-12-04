@@ -1,4 +1,4 @@
-import { faqBlock, ctaBand, crumbs, priceTable, price, item, statusTimeline, STATUS_STEPS, pageTiers, fullQuote, shortExtra, lineupCards, lineupOptions, refList } from '../../templates/parts.mjs';
+import { faqBlock, ctaBand, crumbs, priceTable, price, item, easyCards, statusTimeline, STATUS_STEPS, pageTiers, fullQuote, shortExtra, lineupCards, lineupOptions, refList } from '../../templates/parts.mjs';
 
 // 연구윤리 원칙의 근거 지침(2026-12-02 접속 확인)
 const ETHICS_REFS = [
@@ -7,7 +7,7 @@ const ETHICS_REFS = [
   'International Committee of Medical Journal Editors. (n.d.). *Recommendations for the conduct, reporting, editing, and publication of scholarly work in medical journals*. https://www.icmje.org/recommendations/',
 ];
 import { esc } from '../../templates/layout.mjs';
-import { won, listPriceFor, PROMO_NAME, QUOTE_AMOUNTS, DEFAULT_CATALOG, computeQuote } from '../../js/core/pricing.js';
+import { won, displayListFor, PROMO_NAME, QUOTE_AMOUNTS, DISPLAY_CATALOG, computeQuote } from '../../js/core/pricing.js';
 import { FAQ_GROUPS, ALL_FAQ } from '../faq.mjs';
 
 function pageHead(T, title, lead, path, label) {
@@ -21,28 +21,29 @@ export default function info({ T, site }) {
   const W = (t, p) => won(fullQuote(t, p).total);
   const U = (code) => won(item(code).unitPrice);
   const qn = (t, p) => `<span data-q="${t}:${p}">${W(t, p).replace('원', '')}</span>원`;
-  const LP = (code, t, pg) => won(listPriceFor(code, fullQuote(t, pg).total));
+  const LP = (code, t, pg) => won(displayListFor(code, fullQuote(t, pg).total));
   const B = (code) => item(code).baseUnits;
   // 서비스 소개: AI 검색·답변 엔진이 그대로 인용할 수 있는 기본 정보(가격·납기는 가격표에서 읽는다)
   const FT = [['소논문 15 Page', '소논문', 'short', 15, 'P-SHORT-FULL'], ['학사 졸업논문 30 Page', '학사 졸업논문', 'bachelor', 30, 'P-BACHELOR-FULL'], ['학술지 투고논문 20 Page', '학술지 투고논문', 'journal', 20, 'P-JOURNAL-FULL'], ['석사학위논문 80 Page', '석사학위논문', 'master', 80, 'P-MASTER-FULL'], ['박사학위논문 130 Page', '박사학위논문', 'doctor', 130, 'P-DOCTOR-FULL']];
-  const FACT_PRICES = FT.map(([n, , t, pg]) => `${n} ${W(t, pg)}`).join(', ');
+  // 2026-12-04 단일가: 논문 작성은 종류·분량과 관계없이 한 가격, 수정·첨삭·PPT 제작·무엇이든 요청은 같은 가격
+  const FACT_PRICES = `논문 작성 ${price('P-WRITE')}(석사·박사·학사·소논문·학술지 모두, 분량과 관계없이), 수정·첨삭·PPT 제작·무엇이든 요청 각 ${price('P-FIX')}`;
   const FACT_DAYS = FT.map(([, sn, , , c]) => `${sn} ${item(c).days}일`).join(', ');
   const ABOUT_FAQ = [
     { q: '논문AI는 어떤 서비스인가요?', a: '관심 주제 한 줄로 논문을 완성하는 한국어 AI 논문 작성 서비스예요. AI가 실존 문헌으로 장별 본문을 쓰고, 주문 논문과 같은 전공 분야의 박사가 설계, 문헌, 수치, 형식을 최종 검수한 완성본만 메일로 보내 드려요.' },
     { q: '논문AI는 누가 운영하나요?', a: `성균관대학교 RISE사업 지원 기업인 성균관컨설팅이 운영해요. 사업자등록번호는 ${site.brand.bizNo}이고, 통신판매업 신고(${site.brand.mailOrderNo})를 마친 사업자예요.` },
-    { q: '논문AI 가격은 얼마인가요?', a: `부가세 포함 온라인 단독가로 ${FACT_PRICES}이에요. 결제하기 전에 총액과 포함 사항, 전달 예정일을 먼저 보여 드려요.` },
-    { q: '논문AI로 논문을 받기까지 얼마나 걸리나요?', a: `결제가 확인된 뒤 영업일 기준으로 ${FACT_DAYS}이 기본 납기예요. 전공 분야 박사의 최종 검수까지 마친 뒤 메일로 보내 드려요.` },
+    { q: '논문AI 가격은 얼마인가요?', a: `부가세 포함 ${FACT_PRICES}이에요. 신청서에서 고르고 요청사항만 적으면 결제 화면이 바로 열려요.` },
+    { q: '논문AI로 논문을 받기까지 얼마나 걸리나요?', a: `받고 싶은 날을 신청할 때 직접 고르시면 그날까지 보내 드려요. 가장 빠르면 논문 작성은 결제 확인 후 영업일 ${item('P-WRITE').days}일, 수정·첨삭은 ${item('P-FIX').days}일이에요. 전공 분야 박사의 최종 검수까지 마친 뒤 메일로 보내 드려요.` },
     { q: '논문AI는 ChatGPT 같은 AI 채팅과 무엇이 다른가요?', a: 'AI 채팅은 그럴듯한 문장을 빠르게 만들지만 출처 확인과 검수는 직접 하셔야 해요. 논문AI는 실존 문헌만 골라 문장마다 출처를 연결하고, 같은 전공 분야의 박사가 최종 검수한 완성본을 보내 드려요.' },
   ];
   const pricingFaq = [
-    { q: '논문 작성 비용은 얼마인가요?', a: `논문AI에서 주문하시면 ${PROMO_NAME}로 소논문 15 Page ${W('short', 15)}, 학사 졸업논문 30 Page ${W('bachelor', 30)}, 학술지 투고논문 20 Page ${W('journal', 20)}, 석사학위논문 80 Page ${W('master', 80)}(정가 ${LP('P-MASTER-FULL', 'master', 80)}), 박사학위논문 130 Page ${W('doctor', 130)}(정가 ${LP('P-DOCTOR-FULL', 'doctor', 130)})에 맡기실 수 있어요. 실존 참고문헌과 본문 인용, 전공 분야 박사 최종 검수, 수정 1회까지 모두 포함된 금액이에요.` },
-    { q: '석사논문 작성 비용은 얼마인가요?', a: `석사학위논문 80 Page는 정가 ${LP('P-MASTER-FULL', 'master', 80)}인데, 논문AI에서 주문하시면 ${PROMO_NAME} ${W('master', 80)}에 맡기실 수 있어요. 같은 전공 분야 박사의 최종 검수까지 마친 완성본을 영업일 ${fullQuote('master', 80).days}일 이내에 메일로 보내 드려요.` },
-    { q: '논문 첨삭 비용은 얼마인가요?', a: `논문 첨삭·교정은 석사학위논문 ${B('P-MASTER-EDIT')} Page 기준 ${price('P-MASTER-EDIT')}, 박사학위논문 ${B('P-DOCTOR-EDIT')} Page 기준 ${price('P-DOCTOR-EDIT')}, 학술지 논문 ${B('P-JOURNAL-EDIT')} Page 기준 ${price('P-JOURNAL-EDIT')}, 학사 졸업논문 ${B('P-BACHELOR-EDIT')} Page 기준 ${price('P-BACHELOR-EDIT')}이에요. 맞춤법·문장·용어를 다듬는 금액이고, AI 문체 고쳐 쓰기나 인용 대조, 내용 보완처럼 일이 더 드는 작업은 원고를 보고 추가 금액을 10만 원 단위로 먼저 알려 드려요. 교수님 피드백 반영·수정 보완·첨삭은 석사·박사학위논문 모두 ${price('P-MASTER-FB')}이고, 피드백 항목 수와 관계없이 한 가격에 수정표까지 포함돼요.` },
-    { q: '따로 안내받은 금액은 어디서 결제하나요?', a: '상담이나 메일로 안내받은 금액은 위 메뉴의 요금 결제에서 고르면 성균관컨설팅 결제 화면이 바로 열려요. 10만 원부터 100만 원까지 10만 원 단위로 결제할 수 있고, 주문번호를 함께 적으면 그 주문에 바로 연결돼요.' },
-    { q: '논문 컨설팅 비용은 얼마인가요?', a: `연구 설계(연구모형, 가설, 목차, 표본 수)는 무료 논문 설계에서 먼저 받아 보실 수 있어요. 연구계획서 작성은 석사 ${price('P-MASTER-PROP')}, 박사 ${price('P-DOCTOR-PROP')}이고, 필요한 단계만 골라 맡기실 수 있어서 막힌 단계의 비용만 내시면 돼요.` },
-    { q: '논문 통계분석 비용은 얼마인가요?', a: `논문 맞춤 통계분석은 분석과 통계표 ${price('T-BASIC')}, 결과 해석까지 ${price('T-INTERP')}, 연구결과(4장) 본문 작성까지 ${price('T-CHAPTER')}이에요. 설문지 작성부터 설문 결과·통계 해석까지 한 번에 맡기는 설문조사 원스톱은 ${price('S-FULL')}이에요. 분석 방법을 몰라도 괜찮아요. 주문서에서 데이터와 주제를 알려 주시면 맞는 분석을 정하고 금액도 바로 보여 드려요.` },
+    { q: '논문 작성 비용은 얼마인가요?', a: `논문 작성은 석사·박사·학사 졸업논문·소논문·학술지 투고논문 모두 ${price('P-WRITE')}이에요(부가세 포함). 분량은 신청서에서 고르기만 하고 가격은 같아요. 실존 참고문헌과 본문 인용, 같은 전공 분야 박사의 최종 검수, 수정 1회가 들어 있어요.` },
+    { q: '분량이 많으면 가격이 올라가나요?', a: `아니요. 논문 작성은 분량과 관계없이 ${price('P-WRITE')}이에요. 대신 받고 싶은 날은 분량을 생각해 넉넉히 골라 주세요.` },
+    { q: '논문 첨삭이나 교수님 피드백 반영은 얼마인가요?', a: `수정·첨삭은 원고 분량이나 의견 수와 관계없이 ${price('P-FIX')}이에요. 문장 첨삭, 교수님·심사위원 의견 반영, 수정 보완을 한 번에 맡기실 수 있어요.` },
+    { q: '발표 PPT만 맡길 수 있나요?', a: `네. PPT 제작은 ${price('P-PPT')}이고 발표 자료(PPT·PDF)와 장표별 발표 스크립트가 들어 있어요. 논문이나 원고 파일을 함께 올려 주시면 돼요.` },
+    { q: '목록에 없는 일도 맡길 수 있나요?', a: `네. 무엇이든 요청으로 연구계획서, 설문지, 통계분석 같은 일을 한 건에 ${price('P-CUSTOM')}으로 맡기실 수 있어요. 작업이 커서 금액이 더 드는 경우에만 시작 전에 먼저 알려 드려요.` },
+    { q: '결과물을 받은 뒤 수정은 어떻게 하나요?', a: `논문 작성과 PPT 제작에는 수정 1회가 들어 있어요. 더 필요하면 추가 수정 1회 ${price('A-REVISION')}을 결제하시면 주문에 자동으로 더해지고 바로 수정 요청을 남기실 수 있어요. 저희 쪽 오류나 누락은 횟수와 관계없이 무상으로 고쳐 드려요.` },
+    { q: '따로 안내받은 금액은 어디서 결제하나요?', a: '상담이나 메일로 안내받은 금액은 위 메뉴의 요금 결제에서 고르면 성균관컨설팅 결제 화면이 바로 열려요. 결제하시면 결제 완료 메일로 주문에 자동으로 반영돼요.' },
     { q: '표시된 가격에 부가세가 포함되어 있나요?', a: '네, 모든 가격은 부가세를 포함한 금액이에요.' },
-    { q: '응답자 모집 같은 작업은 어떻게 결제하나요?', a: '응답자 모집이나 구조방정식 같은 심화 분석처럼 조건에 따라 비용이 달라지는 작업은, 자료를 먼저 확인하고 견적을 확정해 드린 뒤에 결제하시면 돼요.' },
   ];
   const groups = [
     ['석사학위논문', ['P-MASTER-FULL', 'P-MASTER-PROP', 'P-MASTER-EDIT', 'P-MASTER-FB']],
@@ -59,39 +60,39 @@ export default function info({ T, site }) {
   ];
   pages.push({
     path: '/pricing/', kind: 'info', navTitle: '가격 안내', h1: '논문AI 가격 안내',
-    title: '논문 작성 비용 | 석사논문·논문 첨삭·통계분석·설문조사 비용 가격표 논문AI',
-    description: `논문 작성 비용(${PROMO_NAME}): 석사논문 80 Page ${W('master', 80)}, 박사논문 130 Page ${W('doctor', 130)}, 학사 졸업논문 30 Page ${W('bachelor', 30)}, 소논문 15 Page ${W('short', 15)}. 실존 참고문헌과 본문 인용, 전공 분야 박사 최종 검수 포함. 논문 첨삭, 컨설팅, 통계분석·설문조사 가격까지 한눈에 보세요.`,
-    keywords: ['논문 작성 비용', '논문 가격', '석사논문 비용', '석사논문 작성 비용', '박사논문 작성 비용', '학사 졸업논문 비용', '논문 첨삭 비용', '논문 교정 비용', '논문 컨설팅 비용', '논문 통계분석 비용', '설문조사 대행 비용', '논문 자동작성 가격'],
+    title: '논문 작성 비용 | 논문 작성 99,000원, 수정·첨삭·PPT 49,000원 가격 안내 논문AI',
+    description: `논문 작성은 석사·박사·학사·소논문·학술지 모두 분량과 관계없이 ${price('P-WRITE')}, 수정·첨삭(교수님 피드백 반영)·PPT 제작·무엇이든 요청은 ${price('P-FIX')}이에요. 부가세 포함, 회원가입 없이 요청사항만 적고 결제해요.`,
+    keywords: ['논문 작성 비용', '논문 가격', '석사논문 비용', '석사논문 작성 비용', '박사논문 작성 비용', '학사 졸업논문 비용', '논문 첨삭 비용', '논문 교정 비용', '교수님 피드백 반영 비용', '논문 PPT 제작 비용'],
     crumbs: [['홈', '/'], ['가격 안내', '/pricing/']], faq: pricingFaq, priority: '0.9', styles: ['site', 'home'], scripts: ['pricing'],
-    body: `${pageHead(T, `논문 한 편, ${PROMO_NAME}로`, `석사학위논문 80 Page는 정가 ${LP('P-MASTER-FULL', 'master', 80)}에서 ${PROMO_NAME} ${qn('master', 80)}, 박사학위논문 130 Page는 정가 ${LP('P-DOCTOR-FULL', 'doctor', 130)}에서 ${qn('doctor', 130)}이에요. 실존 참고문헌과 본문 인용, 전공 분야 박사 최종 검수까지 모두 기본으로 들어 있어요.`, '/pricing/', '가격 안내')}
+    body: `${pageHead(T, '가격은 두 가지예요', `논문 작성은 종류와 분량에 관계없이 <b>${price('P-WRITE')}</b>, 수정·첨삭·PPT 제작·무엇이든 요청은 <b>${price('P-FIX')}</b>이에요. 고르고 요청사항만 적으면 결제 화면이 바로 열려요.`, '/pricing/', '가격 안내')}
 <section class="sec sec-tight" id="tiers" aria-labelledby="tiers-h"><div class="wrap">
-<div class="sec-head is-center"><h2 class="h-2" id="tiers-h">논문 완성</h2><p>관심 주제와 전공을 적고 논문 종류만 고르시면 바로 시작해요. AI가 집필하고 같은 전공 분야 박사가 최종 검수를 마친 완성본을 상품별 기본 납기 안에 메일로 보내 드려요.</p></div>
-${pageTiers(T)}
+<h2 class="sr" id="tiers-h">맡길 일과 가격</h2>
+${easyCards(T)}
 <p class="tiny muted asof-line">모든 가격은 부가세 포함, ${T.asOf()} 기준이에요.</p>
 </div></section>
-<section class="sec sec-alt" id="more" aria-labelledby="more-h"><div class="wrap">
-<div class="sec-head is-center"><h2 class="h-2" id="more-h">필요한 것만 골라 맡기기</h2><p>이미 쓴 원고가 있거나 한 단계만 막혔다면 그 부분만 맡기세요. 무엇을 맡길지만 고르면, 논문 종류에 맞는 금액은 주문서에서 바로 계산돼요.</p></div>
-${lineupCards(T, { help: true })}
-${lineupOptions(T)}
+<section class="sec sec-alt" id="all-prices"><div class="wrap">
+<div class="sec-head is-center"><h2 class="h-2">이렇게 진행돼요</h2><p>받고 싶은 날을 직접 고르고, 결제가 확인되면 바로 시작해요. 결제는 성균관컨설팅 결제 화면에서 카드·간편결제·계좌이체로 할 수 있어요.</p></div>
+${priceTable(T, ['P-WRITE', 'P-FIX', 'P-PPT', 'P-CUSTOM', 'A-REVISION'], { caption: '맡길 일과 가격' })}
+<p class="tiny muted" style="margin-top:12px"><a href="${T.u('/survey/')}">설문조사</a>와 <a href="${T.u('/statistics/')}">통계분석</a>도 무엇이든 요청으로 한 건에 ${price('P-CUSTOM')}이에요. 응답자 모집처럼 일이 커지면 금액을 먼저 알려 드려요.</p>
 </div></section>
-<section class="sec sec-tight" id="all-prices"><div class="wrap">
-<details class="pt-all"><summary><span><b>상품별 전체 가격표</b><small>논문 종류별 기준 분량, 추가 분량 요금, 기본 납기를 모두 보여 드려요</small></span>${T.icon('plus')}</summary>
+<section class="sec sec-tight" id="price-detail"><div class="wrap">
+<details class="pt-all"><summary><span><b>상품별 전체 가격표</b><small>논문 종류별 가격과 넉넉한 작업 기간을 모두 보여 드려요</small></span>${T.icon('plus')}</summary>
 <div class="pt-all-in">
-<div class="note" style="margin-bottom:28px;background:#fff">${T.icon('info')}<div><b>모든 가격은 부가세 포함이에요.</b> 기본 납기는 주말과 공휴일을 뺀 영업일 기준이고, 자료 보완을 기다리는 기간은 납기에 넣지 않아요. 기준 분량을 넘는 부분은 표에 적힌 단위로 추가돼요.</div></div>
-${groups.map(([g, codes]) => `<div class="page-sec">${priceTable(T, codes, { caption: g })}</div>`).join('')}
+<div class="note" style="margin-bottom:28px;background:#fff">${T.icon('info')}<div><b>모든 가격은 부가세 포함이에요.</b> 논문 작성은 종류와 분량에 관계없이 ${price('P-WRITE')}, 첨삭·피드백 반영·연구계획서와 설문조사·통계분석은 한 건에 ${price('P-FIX')}이라 종류별 표에서도 금액이 같아요. 설문지 작성부터 해석까지 한 번에 맡기시는 것처럼 일이 커지면 금액을 먼저 알려 드려요. 기간은 종류별로 넉넉하게 잡은 영업일이고, 받고 싶은 날은 신청서에서 직접 고르실 수 있어요. 학교 양식 적용은 요청사항에 적으시면 같은 가격 안에서 맞춰 드려요.</div></div>
+${groups.map(([g, codes]) => `<div class="page-sec">${priceTable(T, g === '추가 옵션' ? codes.filter((c) => c !== 'A-FORMAT' && c !== 'A-PRIORITY') : codes, { caption: g })}</div>`).join('')}
 </div>
 </details>
 </div></section>
 ${faqBlock(T, pricingFaq, { title: '가격 관련 자주 묻는 질문' })}
-${ctaBand(T, { title: '관심 주제 한 줄이면 오늘 바로 시작할 수 있어요', text: '관심 주제를 적고 논문 종류만 고르시면 결제 화면이 바로 열려요. 같은 전공 분야 박사의 최종 검수를 마친 완성본을 메일로 보내 드려요.', primary: ['논문 의뢰하기', '/paper/new/'], secondary: ['통계분석 의뢰하기', '/statistics/new/'] })}`,
+${ctaBand(T, { title: '요청사항만 적으면 오늘 바로 시작해요', text: '맡길 일을 고르고 원하는 내용을 편하게 적어 주세요. 같은 전공 분야 박사의 최종 검수를 마친 결과물을 메일로 보내 드려요.', primary: ['신청하기', '/paper/new/'], secondary: ['자주 묻는 질문', '/faq/'] })}`,
   });
-  pages[pages.length - 1].geo = groups.map(([g, codes]) => `${g}: ${codes.map((c) => `${c} ${price(c) || '별도 견적'}`).join(', ')}`).join('\n');
+  pages[pages.length - 1].geo = `논문AI 가격(부가세 포함): ${['P-WRITE', 'P-FIX', 'P-PPT', 'P-CUSTOM', 'A-REVISION'].map((c) => `${item(c).name} ${price(c)}`).join(', ')}. 논문 작성은 석사·박사·학사·소논문·학술지 모두 분량과 관계없이 같은 가격이다.`;
 
   // 진행 방식
   pages.push({
     path: '/process/', kind: 'info', navTitle: '진행 방식', h1: '논문AI 진행 방식',
     title: '진행 방식 | 신청부터 결과물 전달까지 논문AI',
-    description: '논문AI는 주문서 작성(약 1분), 바로 결제, AI 집필, 같은 전공 분야 박사의 최종 검수, 검수 완료본 메일 전달 순서로 진행됩니다. 진행 단계는 담당 연구진이 실제로 처리한 시점에만 바뀝니다.',
+    description: '논문AI는 신청서 작성(요청사항 자유롭게 적기, 받고 싶은 날 고르기), 바로 결제, AI 집필, 같은 전공 분야 박사의 최종 검수, 검수 완료본 메일 전달 순서로 진행됩니다. 진행 단계는 담당 연구진이 실제로 처리한 시점에만 바뀝니다.',
     crumbs: [['홈', '/'], ['진행 방식', '/process/']],
     geo: `진행 단계: ${STATUS_STEPS.map((s) => `${s[0]}(${s[1]})`).join(' → ')}`,
     body: `${pageHead(T, '신청부터 전달까지, 실제 단계 그대로', '논문AI는 진행률을 그럴듯하게 꾸며 보여 드리지 않아요. 담당 연구진이 실제로 처리한 단계와 예상 전달일만 주문 페이지에 표시해요.', '/process/', '진행 방식')}
@@ -99,10 +100,10 @@ ${ctaBand(T, { title: '관심 주제 한 줄이면 오늘 바로 시작할 수 �
 <div class="flow-copy">
 <h2 class="h-2">네 단계면 끝나요</h2>
 <ol class="steps">
-<li><b>주문서 작성(약 1분)</b><span>관심 주제나 키워드와 전공을 적고 논문 종류를 골라 주세요. 제목은 정하지 않아도 괜찮고, 학교 양식과 참고 자료는 결제한 뒤에 보내 주셔도 돼요.</span></li>
-<li><b>바로 결제</b><span>주문서를 내시면 결제 화면이 바로 열려요. 회원가입 없이 카드, 간편결제, 계좌이체로 결제하실 수 있어요.</span></li>
+<li><b>신청서 작성(약 1분)</b><span>맡길 일을 고르고 요청사항을 말하듯 편하게 적은 뒤 받고 싶은 날을 골라 주세요. 제목은 정하지 않아도 괜찮고, 학교 양식과 참고 자료는 결제한 뒤에 보내 주셔도 돼요.</span></li>
+<li><b>바로 결제</b><span>신청서를 내시면 결제 화면이 바로 열려요. 회원가입 없이 카드, 간편결제, 계좌이체로 결제하실 수 있어요.</span></li>
 <li><b>AI 집필</b><span>결제가 확인되면 연구진이 주제를 다듬어 제목을 정하고, AI가 실존 문헌을 바탕으로 장별 본문을 집필해요.</span></li>
-<li><b>전공 박사 최종 검수와 전달</b><span>같은 전공 분야의 박사가 연구 설계와 논리, 문헌, 수치, 형식을 한 줄씩 검수한 완성본을 메일로 보내 드려요. 석사학위논문 80 Page는 영업일 ${fullQuote('master', 80).days}일 이내에 받아 보실 수 있고, 고치고 싶은 부분은 바로 수정을 요청하실 수 있어요.</span></li>
+<li><b>전공 박사 최종 검수와 전달</b><span>같은 전공 분야의 박사가 연구 설계와 논리, 문헌, 수치, 형식을 한 줄씩 검수한 완성본을 고르신 날까지 메일로 보내 드려요. 고치고 싶은 부분은 바로 수정을 요청하실 수 있어요.</span></li>
 </ol></div>
 <div class="flow-panel sheet"><div class="sheet-label"><strong>주문 페이지 진행 단계</strong><span>예시</span></div><div class="flow-panel-in">${statusTimeline(T, 4)}</div></div>
 </div></section>
@@ -217,7 +218,7 @@ ${refList(ETHICS_REFS, { id: 'ethics-refs', title: '참고한 지침' })}
   });
 
   // 요금 결제(2026-11-26): 상담·메일로 안내받은 금액을 아임웹(성균관컨설팅) '맞춤 견적 결제' 상품으로 바로 결제
-  const tierQ = (t, lv, pg) => computeQuote(DEFAULT_CATALOG, { service: 'paper', paper: { typeId: t, task: 'edit', pages: pg, editLevel: lv } }).total;
+  const tierQ = (t, lv, pg) => computeQuote(DISPLAY_CATALOG, { service: 'paper', paper: { typeId: t, task: 'edit', pages: pg, editLevel: lv } }).total;
   // 첨삭 추가 작업 금액 예: 그 작업까지 들어간 금액 - 기본 교정 금액을 10만 원 단위로 올림(운영자 '추가 결제 요청'과 같은 계산)
   const extraQ = (t, lv, pg) => Math.max(100000, Math.ceil((tierQ(t, lv, pg) - tierQ(t, 'basic', pg)) / 100000) * 100000);
   const PAY_FAQ = [

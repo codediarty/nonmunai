@@ -745,3 +745,5 @@
 .lu-help .lu-ic { background: #fff; }
 .lu-help .lu-desc { flex: 1; }
 .lu-help-go { display: grid; gap: 8px; margin-top: 18px; }
+
+/* 맡길 일과 가격은 pages.css의 가격판(.pb)으로 옮김(2026-12-04, 서비스 페이지에서도 같이 씀) */

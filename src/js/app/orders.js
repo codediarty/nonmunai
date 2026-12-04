@@ -7,6 +7,7 @@ import { buildDesign } from '../core/engine.js';
 import { designReportHtml } from '../ui/report.js';
 import { esc, won } from '../core/render.js';
 import { $, $$, toast, url, modal } from '../ui/dom.js';
+import { productLinks } from './pay-plan.js';
 
 const POLL_MS = 60000;
 const MSG_TYPE = { revision: '수정 요청', materials_done: '보완 자료 제출', question: '문의', reply: '답변', materials: '자료 요청', deletion: '삭제 요청', note: '안내', email: '메일로 보낸 요청' };
@@ -15,14 +16,15 @@ const SLOTS_BY_SERVICE = {
   survey: ['questionnaire', 'proposal', 'feedback', 'data', 'materials', 'other'],
   statistics: ['data', 'codebook', 'prevResult', 'questionnaire', 'feedback', 'other'],
 };
+// 이어서 맡길 일(2026-12-04): 설문조사·통계분석도 간편 신청서의 무엇이든 요청으로 연다(예전 신청서는 주소로 그대로 열림)
 const NEXT = {
   paper: [
-    { href: '/statistics/new/', t: '통계분석 의뢰', d: '데이터 분석과 결과 해석까지' },
-    { href: '/survey/new/', t: '설문조사 의뢰', d: '설문지 작성부터 설문 결과·통계 해석까지' },
+    { href: '/paper/new/?task=stats', t: '통계분석 의뢰', d: '데이터 분석과 결과 해석까지' },
+    { href: '/paper/new/?task=survey', t: '설문조사 의뢰', d: '설문지 작성부터 설문 결과·통계 해석까지' },
     { href: '/paper/new/?task=feedback', t: '교수님 피드백 반영', d: '심사 의견을 항목별로 반영' },
   ],
   survey: [
-    { href: '/statistics/new/', t: '통계분석 의뢰', d: '응답 데이터로 결과표와 해석' },
+    { href: '/paper/new/?task=stats', t: '통계분석 의뢰', d: '응답 데이터로 결과표와 해석' },
     { href: '/paper/new/', t: '논문 작성 지원', d: '연구 결과를 논문 구조로' },
   ],
   statistics: [
@@ -31,8 +33,8 @@ const NEXT = {
   ],
   // 학습용 시뮬레이션: 가상 데이터 결과를 논문으로 옮기는 안내는 하지 않고 실제 조사·분석으로만 잇는다
   simulation: [
-    { href: '/survey/new/', t: '실제 설문조사 의뢰', d: '실제 응답을 모아 연구 데이터로' },
-    { href: '/statistics/new/', t: '실제 데이터 통계분석', d: '직접 모은 데이터로 분석과 해석' },
+    { href: '/paper/new/?task=survey', t: '실제 설문조사 의뢰', d: '실제 응답을 모아 연구 데이터로' },
+    { href: '/paper/new/?task=stats', t: '실제 데이터 통계분석', d: '직접 모은 데이터로 분석과 해석' },
   ],
 };
 
@@ -281,14 +283,17 @@ ${this.uploadBox(slots[0], 'mat')}
     const left = Math.max(0, (o.revisions.allowed || 0) - (o.revisions.used || 0));
     const revItem = (this.cfg.catalog.items || []).find((i) => i.code === 'A-REVISION');
     const deliveredAt = o.deliveredAt ? new Date(o.deliveredAt) : null;
-    const revUntil = deliveredAt ? new Date(deliveredAt.getTime() + 30 * 86400000) : null;
+    const revDays = Number((this.cfg.settings || {}).revisionDays) || 30;
+    const revUntil = deliveredAt ? new Date(deliveredAt.getTime() + revDays * 86400000) : null;
+    // 추가 수정 결제(2026-12-04): 아임웹 '추가 수정 1회' 상품으로 바로 결제하면 결제 완료 메일로 이 주문에 자동으로 더해진다
+    const revUrl = /^https?:\/\//.test(productLinks(this.cfg.settings)['A-REVISION'] || '') ? productLinks(this.cfg.settings)['A-REVISION'] : '';
     const revOpen = o.allow.revision && (!revUntil || revUntil > new Date());
     return `<div class="card card-result" id="results"><div class="card-h"><h2 class="serif">결과물</h2>${o.filesExpireAt && !o.deleted ? `<span class="small muted">${esc(o.filesExpireAt)}까지 보관</span>` : ''}</div>
 ${sim ? note('학습용 시뮬레이션 결과입니다. 가상 데이터로 만든 결과이므로 실제 연구 결과로 제출하거나 인용할 수 없습니다.', 'pen') : ''}
 ${res.length ? fileRows(res, { results: true }) : o.deleted ? '<p class="muted">결과물 파일은 삭제되어 더 이상 내려받을 수 없습니다.</p>' : '<p class="muted">결과물을 정리하고 있습니다.</p>'}
 ${res.length ? '<p class="hint">결과물은 연구를 돕는 참고 자료입니다. 제출 전에 내용과 출처를 직접 확인해 주세요.</p>' : ''}
 ${o.allow.revision ? `<div class="rev-box"><h3 class="sub-q">수정 요청</h3>
-<p class="small">${o.revisions.allowed ? `포함된 수정 ${o.revisions.allowed}회 중 ${left}회 남았습니다.` : '이 주문에는 무상 수정이 포함되어 있지 않습니다.'} ${left ? '' : `추가 수정은 1회 단위${revItem ? `(${won(revItem.price)})` : ''}로 진행하며, 요청을 남기시면 범위를 확인해 안내드립니다.`} 저희 쪽 오류나 누락은 횟수와 관계없이 무상으로 고쳐 드립니다.${revUntil ? ` 수정 요청은 ${revUntil.getMonth() + 1}월 ${revUntil.getDate()}일까지 받습니다.` : ''}</p>
+<p class="small">${o.revisions.allowed ? `포함된 수정 ${o.revisions.allowed}회 중 ${left}회 남았습니다.` : '이 주문에는 무상 수정이 포함되어 있지 않습니다.'} ${left ? '' : revUrl && revItem ? `추가 수정은 1회 ${won(revItem.price)}이에요. <a href="${esc(revUrl)}" target="_blank" rel="noopener">추가 수정 결제하기</a>를 누르고 결제하시면 이 주문에 자동으로 더해져요.` : `추가 수정은 1회 단위${revItem ? `(${won(revItem.price)})` : ''}로 진행하며, 요청을 남기시면 범위를 확인해 안내드립니다.`} 저희 쪽 오류나 누락은 횟수와 관계없이 무상으로 고쳐 드립니다.${revUntil ? ` 수정 요청은 ${revUntil.getMonth() + 1}월 ${revUntil.getDate()}일까지 받습니다.` : ''}</p>
 ${revOpen ? `<textarea class="textarea" id="revText" rows="4" maxlength="4000" placeholder="고칠 부분을 한 번에 모아 적어 주세요. 예: 2장 2절 선행연구 3편 추가, 표 4-2 소수점 둘째 자리로 통일"></textarea><button class="btn btn-primary" type="button" id="revSend">수정 요청 보내기</button>` : '<p class="small muted">수정 요청 기간이 지났습니다. 필요한 내용은 아래 메시지로 문의해 주세요.</p>'}</div>` : ''}</div>`;
   }
 

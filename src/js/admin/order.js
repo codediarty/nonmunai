@@ -10,7 +10,7 @@ import { computeQuote, findItem, editLevelOfCode, includesFor, QUOTE_AMOUNTS, QU
 import { EXTRA_WORK, neededLevel } from '../app/edit-scope.js';
 import { statExtras } from '../app/stat-extras.js';
 import { unitLink } from '../app/pay-plan.js';
-import { threadHtml, bindThread } from './thread.js';
+import { threadHtml, bindThread, mergedHtml, mergedRequest } from './thread.js';
 
 export const SLOT = { manuscript: '기존 원고', materials: '참고 자료', toc: '목차', format: '양식', feedback: '피드백', questionnaire: '설문지', proposal: '연구계획서', data: '데이터', prevResult: '기존 분석', codebook: '변수 설명', other: '기타', result: '결과물' };
 // 결과물을 올리면 바로 전달·메일(파일 첨부)하지 않는 단계: 결제 전이거나 끝난 주문(2026-12-01)
@@ -156,7 +156,7 @@ ${this.statusCard()}
   tabHtml() {
     const o = this.o;
     if (this.tab === 'brief') {
-      return `<div class="ad-card th-card"><div class="ad-card-h"><h2>고객 요청 흐름</h2></div>${threadHtml(o)}</div>
+      return `<div class="ad-card th-card">${mergedHtml(o)}<details class="rq-detail"><summary>하나씩 보기 <small>답했는지 표시</small></summary>${threadHtml(o)}</details></div>
 <div class="ad-card"><div class="ad-card-h"><h2>작업지시문</h2><div><button class="btn btn-dark btn-xs" data-act="copyBrief">복사</button><button class="btn btn-ghost btn-xs" data-act="saveBrief">텍스트 파일</button></div></div>
 <p class="hint">고객 이름과 연락처는 넣지 않았습니다. 외부 작업자나 AI 도구에 그대로 붙여 넣어도 됩니다.</p><pre class="ad-pre" id="briefText">${esc(workBrief(o))}</pre></div>
 <div class="ad-card"><h2>주문 내용</h2>${factsTable(orderFacts(o))}</div>`;
@@ -176,7 +176,7 @@ ${this.statusCard()}
     if (this.tab === 'files') {
       const cf = o.files.customer;
       const rf = o.files.results;
-      return `<div class="ad-card"><div class="ad-card-h"><h2>고객 자료 ${cf.length}개</h2><div>${cf.length > 1 ? '<button class="btn btn-dark btn-xs" data-act="zip">모두 받기(zip)</button>' : ''}${o.folderUrl ? `<a class="btn btn-ghost btn-xs" href="${esc(o.folderUrl)}" target="_blank" rel="noopener">Drive 폴더</a>` : ''}</div></div>
+      return `<div class="ad-card"><div class="ad-card-h"><h2>고객 자료 ${cf.length}개</h2><div>${cf.length ? '<button class="btn btn-dark btn-xs" data-act="zip">첨부 모두 받기(zip)</button>' : ''}${o.folderUrl ? `<a class="btn btn-ghost btn-xs" href="${esc(o.folderUrl)}" target="_blank" rel="noopener">Drive 폴더</a>` : ''}</div></div>
 ${cf.length ? `<ul class="ad-files">${cf.map((f) => `<li><span class="badge">${esc(SLOT[f.slot] || f.slot)}</span><span class="fn">${esc(f.name)}</span><span class="fm">${fmtSize(f.size)} · ${fmtAt(f.uploadedAt)}</span><button class="btn btn-soft btn-xs" data-dl="${esc(f.id)}">받기</button></li>`).join('')}</ul>` : '<p class="ad-none">올린 자료가 없습니다.</p>'}
 ${(o.links || []).length ? `<h3 class="ad-h3">대용량 링크</h3><ul class="ad-files">${o.links.map((l) => `<li><span class="badge">${esc(SLOT[l.slot] || l.slot)}</span><a class="fn" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.url)}</a></li>`).join('')}</ul>` : ''}</div>
 <div class="ad-card"><div class="ad-card-h"><h2>결과물 ${rf.length}개</h2><div><button class="btn btn-primary btn-xs" data-act="pickResult">결과물 올리기</button><button class="btn btn-ghost btn-xs" data-act="sync">Drive에서 가져오기</button></div></div>
@@ -481,6 +481,7 @@ ${extraBtns}
         if (used[name]) name = name.replace(/(\.[^.]+)?$/, `_${++used[name]}$1`); else used[name] = 1;
         zip.file(name, res.data, { base64: true });
       }
+      zip.file('요청 전체.txt', mergedRequest(o));
       zip.file('작업지시문.txt', workBrief(o));
       const blob = await zip.generateAsync({ type: 'blob' });
       saveBlob(blob, `${o.orderNo}_고객자료.zip`);

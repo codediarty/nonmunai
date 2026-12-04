@@ -50,6 +50,7 @@ const TITLES = {
   44: '관리자 결제 장부: 실제 받은 금액으로 결제 확인, 잘못 잡힌 결제 정정, 따로 보낸 주문 전달 완료, 받은 날 기준 돈 요약, 비밀번호 8자',
   45: "운영자 입구(홈 '참고문헌 100% 실존 검증' 4번), 메일 확인 코드로 비밀번호 새로 정하기, 결과물을 올리면 바로 파일 첨부 메일",
   46: '요청 흐름: 주문서 다음의 문의·추가 자료·메일로 받은 요청을 대시보드·주문 화면·작업지시문·알림 메일에서 한 줄로',
+  47: '간편 신청서(2026-12-04): 논문 작성 99,000원, 수정·첨삭·PPT 제작·무엇이든 요청 49,000원, 요청사항은 자유롭게, 분량·받고 싶은 날만 고름',
   37: '실제 응답자 개인정보 비식별화 안내', 38: '제출·게재·유의성 보장 문구 없음', 39: '파일 보관 만료 및 접근 통제 테스트', 40: '관리자 가격 변경 시 신규 주문 가격 반영, 기존 주문 가격 유지',
 };
 // 같은 항목을 서버·계산 쪽에서 나눠 확인하는 기존 단위·API 테스트(node tools/test/run-all.mjs)
@@ -430,24 +431,26 @@ function scan(docs, patterns, isAllowed) {
 async function tests() {
   /* ---------------------------------------------------------------- 1 */
   await check(1, '홈의 서비스 버튼으로 논문·설문·통계 신청서가 각각 열림', async () => {
-    for (const [href, h1, first] of [['/paper/new/', '논문 의뢰하기', 'type'], ['/survey/new/', '설문조사 의뢰하기', 'purpose'], ['/statistics/new/', '통계분석 의뢰하기', 'purpose']]) {
+    // 2026-12-04: 설문조사·통계분석도 간편 신청서의 무엇이든 요청(한 건 49,000원)으로 열리고 요청사항 첫 줄이 채워짐
+    for (const [href, kind, line] of [['/paper/new/', 'write', ''], ['/paper/new/?task=survey', 'custom', '설문조사를 맡기고 싶어요.'], ['/paper/new/?task=stats', 'custom', '통계분석을 맡기고 싶어요.']]) {
       await withCtx({}, async (p) => {
         await p.goto(`${BASE}/`);
         const link = p.locator(`.svc a[href="${href}"]`);
         eq(await link.count(), 1, `홈 서비스 영역의 ${href} 버튼 수`);
         await Promise.all([p.waitForURL(`${BASE}${href}`), link.click()]);
-        if (href === '/paper/new/') {
-          // 논문은 한 화면 주문서(관심 주제·전공·논문 종류·받을 곳)
-          await p.waitForSelector('#qoForm #qoTopic');
-          has(await text(p, '.qo-h1'), '주제만 알려 주세요', '논문 주문서 제목');
-          return;
-        }
-        // 설문조사·통계분석도 한 화면 주문서(2026-11-27). 단계별 신청서는 ?detail=1
+        await p.waitForSelector('#eoForm #eoReq');
+        has(await text(p, '.qo-h1'), '필요한 걸 편하게 적어 주세요', `${href} 간편 신청서 제목`);
+        eq(await p.$eval('input[name="eoKind"]:checked', (e) => e.value), kind, `${href} 고른 일`);
+        if (line) has(await p.$eval('#eoReq', (e) => e.value), line, `${href} 요청사항 첫 줄`);
+      });
+    }
+  });
+  await check(1, '예전 설문조사·통계분석 신청서도 주소로 그대로 열림', async () => {
+    for (const [href, title] of [['/survey/new/', '설문부터 해석까지'], ['/statistics/new/', '통계표와 해석까지']]) {
+      await withCtx({}, async (p) => {
+        await p.goto(`${BASE}${href}`);
         await p.waitForSelector('#soForm');
-        has(await text(p, '.qo-h1'), href === '/survey/new/' ? '설문부터 해석까지' : '통계표와 해석까지', `${href} 주문서 제목`);
-        return;
-        await p.waitForSelector(`#wzStep[data-step="${first}"]`);
-        eq(await text(p, '.wz-title h1'), h1, `${href} 신청서 제목`);
+        has(await text(p, '.qo-h1'), title, `${href} 주문서 제목`);
       });
     }
   });
@@ -474,7 +477,8 @@ async function tests() {
   }));
   await check(2, '가격 안내 페이지 논문 표도 같은 순서', async () => withCtx({}, async (p) => {
     await p.goto(`${BASE}/pricing/`);
-    const caps = await p.$$eval('table.price-table caption', (els) => els.map((e) => e.textContent.trim()));
+    // 맨 위 '맡길 일과 가격'(상품 네 가지) 다음의 상품별 전체 가격표 순서
+    const caps = (await p.$$eval('table.price-table caption', (els) => els.map((e) => e.textContent.trim()))).filter((c) => c !== '맡길 일과 가격');
     eq(caps.slice(0, 7), ['석사학위논문', '박사학위논문', '학술지 투고논문', '학사·졸업논문', '일반 연구보고서', '청소년 탐구논문', '개인 관심연구'], '가격표 순서');
   }));
 
@@ -936,7 +940,8 @@ async function tests() {
   await check(19, '시뮬레이션 결과를 표시 없이 내려받거나 논문 결과로 옮기라는 경로가 없음', async () => {
     const g = await simDelivered();
     ok(g.resultNames.every((n) => n.startsWith('[가상데이터_실제연구결과아님]')), '표시 없는 결과 파일이 있음');
-    ok(!g.next.some((x) => x.startsWith('/paper/new/')), `시뮬레이션 주문에 논문 작성 연결이 보임: ${g.next.join(' / ')}`);
+    // 2026-12-04부터 실제 설문조사·통계분석 연결은 간편 신청서(?task=survey·stats)로 가므로 그 둘만 허용
+    ok(!g.next.some((x) => x.startsWith('/paper/new/') && !/[?&]task=(survey|stats)\b/.test(x)), `시뮬레이션 주문에 논문 작성 연결이 보임: ${g.next.join(' / ')}`);
     hasNot(g.page, '분석 결과를 본문 장으로', '시뮬레이션 결과를 논문 본문으로 옮기라는 안내');
     has(g.prompts, '가상 데이터, 실제 연구 결과 아님', 'AI 작업 프롬프트의 표시 지시');
   });
@@ -1021,10 +1026,11 @@ async function tests() {
     await W.pick(p, 'paper.pagesMode', 'custom'); await W.fill(p, 'paper.pages', '85');
     await W.waitPrice(p, '118,000원', '85 Page(기준 80 Page + 10 Page 단위 1개)');
     await p.check('#wzStep [data-bool="addons.priority"]'); await W.waitPrice(p, '147,000원', '우선 처리 추가');
-    await p.selectOption('#wzStep [data-path="addons.revisions"]', '1'); await W.waitPrice(p, '166,000원', '추가 수정 1회');
-    await p.check('#wzStep [data-bool="addons.format"]'); await W.waitPrice(p, '185,000원', '양식 상세 적용');
-    await p.uncheck('#wzStep [data-bool="addons.priority"]'); await W.waitPrice(p, '156,000원', '우선 처리 해제');
-    eq(await W.mbar(p), '156,000원', '모바일 요약 금액');
+    // 추가 수정 1회는 2026-12-04부터 49,000원
+    await p.selectOption('#wzStep [data-path="addons.revisions"]', '1'); await W.waitPrice(p, '196,000원', '추가 수정 1회');
+    await p.check('#wzStep [data-bool="addons.format"]'); await W.waitPrice(p, '215,000원', '양식 상세 적용');
+    await p.uncheck('#wzStep [data-bool="addons.priority"]'); await W.waitPrice(p, '186,000원', '우선 처리 해제');
+    eq(await W.mbar(p), '186,000원', '모바일 요약 금액');
   }));
   await check(22, '설문: 의뢰 유형을 바꾸면 견적이 바뀌고, "+금액" 표시는 실제로 그만큼 더해짐', async () => withCtx({}, async (p) => {
     await surveyToMode(p);
@@ -1833,7 +1839,7 @@ async function tests() {
     const x = await deliveredOrder({ input: paperIn() });
     await withCtx({}, async (p) => {
       const bodies = [];
-      for (const u of ['/paper/new/', '/paper/new/?detail=1', '/survey/new/', '/statistics/new/', '/survey/new/?detail=1', '/statistics/new/?detail=1']) { await p.goto(BASE + u); await p.waitForSelector(u === '/paper/new/' ? '#qoForm' : /detail/.test(u) ? '#wzStep' : '#soForm'); bodies.push(await text(p, 'body')); }
+      for (const u of ['/paper/new/', '/paper/new/?old=1', '/paper/new/?detail=1', '/survey/new/', '/statistics/new/', '/survey/new/?detail=1', '/statistics/new/?detail=1']) { await p.goto(BASE + u); await p.waitForSelector(u === '/paper/new/' ? '#eoForm' : u === '/paper/new/?old=1' ? '#qoForm' : /detail/.test(u) ? '#wzStep' : '#soForm'); bodies.push(await text(p, 'body')); }
       await p.goto(ordersUrl(x)); await p.waitForSelector('#results'); bodies.push(await text(p, 'body'));
       has(bodies[bodies.length - 1], '제출 전에 내용과 출처를 직접 확인해 주세요', '결과물 확인 안내');
       await p.goto(checkoutUrl(await makeOrder({ input: paperIn() }))); await p.waitForSelector('.ord-no'); bodies.push(await text(p, 'body'));
@@ -1956,7 +1962,7 @@ async function tests() {
     for (const q of ['제 주문 내용이 다른 사람에게 알려질 수 있나요?', '검수하는 박사님도 제 이름을 아나요?', '올린 자료와 완성본은 언제 삭제되나요?']) has(faq, q, 'FAQ 비밀 보장');
   }));
   await check(41, '홈 프롬프트로 연 주문서는 주제·전공·석사 80 Page가 채워지고 미리보기가 써진 뒤 모자이크로 가려짐(홈 예시 문장은 채우지 않음)', async () => withCtx({}, async (p) => {
-    await p.goto(`${BASE}/paper/new/?${new URLSearchParams({ prompt })}`);
+    await p.goto(`${BASE}/paper/new/?old=1&${new URLSearchParams({ prompt })}`);
     await p.waitForSelector('#qoForm #qoTopic');
     eq(await p.inputValue('#qoTopic'), prompt, '관심 주제 칸');
     eq(await p.inputValue('#qoMajor'), '간호학', '전공 칸(프롬프트에서 읽음)');
@@ -1973,13 +1979,13 @@ async function tests() {
     ok(!(await p.$('[data-path="common.title"], .rp-cands, [data-pick]')), '제목 확정 칸이나 추천 주제가 보임');
     // 홈 예시 문장을 그대로 들고 오면 칸을 비워 둔다
     await p.evaluate(() => { try { localStorage.removeItem('nm:draft:quick'); } catch (e) { /* 무시 */ } });
-    await p.goto(`${BASE}/paper/new/?${new URLSearchParams({ prompt: DEMO })}`);
+    await p.goto(`${BASE}/paper/new/?old=1&${new URLSearchParams({ prompt: DEMO })}`);
     await p.waitForSelector('#qoTopic');
     eq([await p.inputValue('#qoTopic'), await p.inputValue('#qoMajor')], ['', ''], '예시 문장으로 채운 칸');
   }));
   await check(41, '바로 결제가 꺼져 있으면 연락처를 받고 접수한 뒤 주문번호가 담긴 성균관컨설팅 결제 주소로 이동', async () => withShop(() => withCtx({}, async (p) => {
     const hits = await catchShop(p);
-    await p.goto(`${BASE}/paper/new/?${new URLSearchParams({ prompt })}`);
+    await p.goto(`${BASE}/paper/new/?old=1&${new URLSearchParams({ prompt })}`);
     await p.waitForSelector('#qoTopic');
     const email = mail('qo');
     await p.fill('#qoName', '김논문');
@@ -2027,7 +2033,7 @@ h.getElementById('pay').addEventListener('click', function () { setTimeout(funct
         r.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: await res.text() });
       });
       const p = await c.newPage();
-      await p.goto(`${BASE}/paper/new/?${new URLSearchParams({ prompt })}`);
+      await p.goto(`${BASE}/paper/new/?old=1&${new URLSearchParams({ prompt })}`);
       await p.waitForSelector('#qoTopic');
       await p.waitForFunction(() => !document.querySelector('#qoName'), null, { timeout: 10000 });
       await p.click('#qoSubmit');
@@ -2078,9 +2084,9 @@ h.getElementById('pay').addEventListener('click', function () { setTimeout(funct
         r.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: await res.text() });
       });
       const p = await c.newPage();
-      await p.goto(`${BASE}/paper/new/`);
+      await p.goto(`${BASE}/paper/new/?old=1`);
       await p.evaluate(() => { try { localStorage.removeItem('nm:draft:quick'); } catch (e) { /* 무시 */ } });
-      await p.goto(`${BASE}/paper/new/?${new URLSearchParams({ prompt })}`);
+      await p.goto(`${BASE}/paper/new/?old=1&${new URLSearchParams({ prompt })}`);
       await p.waitForSelector('#qoTopic');
       await p.waitForFunction(() => !document.querySelector('#qoName'), null, { timeout: 10000 });
       ok(await p.isVisible('#qoReq'), '요청 사항 칸이 접혀 있음');
@@ -2112,7 +2118,7 @@ h.getElementById('pay').addEventListener('click', function () { setTimeout(funct
         if (body.action === 'stashRequest') return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: false, error: 'server', message: 'x' }) });
         return r.continue();
       });
-      await p2.goto(`${BASE}/paper/new/?${new URLSearchParams({ prompt })}`);
+      await p2.goto(`${BASE}/paper/new/?old=1&${new URLSearchParams({ prompt })}`);
       await p2.waitForSelector('#qoReq');
       await p2.waitForFunction(() => !document.querySelector('#qoName'), null, { timeout: 10000 });
       await p2.fill('#qoReq', LONG);
@@ -2126,9 +2132,9 @@ h.getElementById('pay').addEventListener('click', function () { setTimeout(funct
   }, { direct: true }));
   await check(41, '처음 화면은 논문 완성 한 길: 작업 탭·양식·연구 방법 고르기 없이 주제와 종류만, 전공은 선택이고 요청 사항은 주문에 남음', async () => withShop(() => withCtx({}, async (p) => {
     await catchShop(p);
-    await p.goto(`${BASE}/paper/new/`);
+    await p.goto(`${BASE}/paper/new/?old=1`);
     await p.evaluate(() => { try { localStorage.removeItem('nm:draft:quick'); } catch (e) { /* 무시 */ } });
-    await p.goto(`${BASE}/paper/new/?${new URLSearchParams({ prompt: '독거노인 고독사 예방 쪽으로 졸업논문 써줘' })}`);
+    await p.goto(`${BASE}/paper/new/?old=1&${new URLSearchParams({ prompt: '독거노인 고독사 예방 쪽으로 졸업논문 써줘' })}`);
     await p.waitForSelector('#qoTopic');
     ok(!(await p.isVisible('.qo-tabs')), '처음 화면에 작업 탭이 보임');
     ok(await p.isVisible('#qoOther button[data-task="edit"]'), '다른 작업 링크가 없음');
@@ -2149,7 +2155,7 @@ h.getElementById('pay').addEventListener('click', function () { setTimeout(funct
     eq([o.input.paper.typeId, o.input.paper.hasFormat, o.input.common.method, o.amount], ['bachelor', 'no', 'auto', 59000], '학사·양식 파일 없음·연구 방법 자동·금액');
     has(o.input.common.request, '설문 연구로 해 주세요', '요청 사항 기록');
     // 다른 작업 링크를 누르면 작업 탭이 나타나고 원고 칸으로 바뀐다
-    await p.goto(`${BASE}/paper/new/`);
+    await p.goto(`${BASE}/paper/new/?old=1`);
     await p.waitForSelector('#qoTopic');
     await p.click('#qoOther button[data-task="feedback"]');
     await p.waitForSelector('.qo-tabs:not([hidden]) .qo-tab.is-on[data-task="feedback"]');
@@ -2157,7 +2163,7 @@ h.getElementById('pay').addEventListener('click', function () { setTimeout(funct
     ok(!(await p.isVisible('#qoOther')), '다른 작업 링크가 남아 있음');
   })));
   await check(41, '옵션은 같은 화면에서 켜고 끄면 금액이 바로 바뀌고, 필수 칸이 비면 그 칸으로 안내', async () => withCtx({ mobile: true }, async (p) => {
-    await p.goto(`${BASE}/paper/new/`);
+    await p.goto(`${BASE}/paper/new/?old=1`);
     await p.evaluate(() => { try { localStorage.removeItem('nm:draft:quick'); } catch (e) { /* 무시 */ } });
     await p.reload();
     await p.waitForSelector('#qoTopic');
@@ -2218,9 +2224,9 @@ h.getElementById('pay').addEventListener('click', function () { setTimeout(funct
       const calls = [];
       const views = await shopRoutes(c, calls);
       const p = await c.newPage();
-      await p.goto(`${BASE}/paper/new/`);
+      await p.goto(`${BASE}/paper/new/?old=1`);
       await p.evaluate(() => { try { localStorage.removeItem('nm:draft:quick'); } catch (e) { /* 무시 */ } });
-      await p.goto(`${BASE}/paper/new/?task=edit&type=bachelor`);
+      await p.goto(`${BASE}/paper/new/?old=1&task=edit&type=bachelor`);
       await p.waitForSelector('#qoEpages');
       eq(await p.locator('.qo-lv, [name="qoLevel"]').count(), 0, '단계 고르기 없음');
       await p.setInputFiles('#qoS1 input[data-file="manuscript"]', [docx('E2E_졸업논문_초안.docx')]);
@@ -2859,8 +2865,11 @@ h.getElementById('pay').addEventListener('click', function () { setTimeout(funct
       let t = await text(ap, card);
       has(t, 'E2E 흐름 주문서 요청: 각주는 9p', '주문서 요청');
       has(t, '들어온 요청 3건', '흐름 건수');
-      const tl = await text(ap, `${card} .th-list`);
+      // 요청 전체(2026-12-04): 주문서와 이어서 들어온 요청·첨부를 한 덩어리 글로, 하나씩 보기는 접어 둠
+      const tl = await text(ap, `${card} .rq-text`);
+      ok(tl.indexOf('E2E 흐름 주문서 요청') >= 0 && tl.indexOf('E2E 흐름 주문서 요청') < tl.indexOf('E2E 흐름 문의'), `주문서 요청이 맨 앞: ${tl.slice(0, 200)}`);
       ok(tl.indexOf('E2E 흐름 문의') >= 0 && tl.indexOf('E2E 흐름 문의') < tl.indexOf('E2E_흐름_수정본.docx'), `문의가 추가 자료보다 먼저(시간순): ${tl.slice(0, 200)}`);
+      await ap.click(`${card} .rq-detail > summary`);
       const got = await downloadVia(ap, `${card} [data-th-dl]`);
       ok(/E2E_흐름_(수정본|메모)/.test(got.name), `흐름에서 받은 파일 이름: ${got.name}`);
       await ap.click(`${card} [data-th-mail]`);
@@ -2900,8 +2909,65 @@ h.getElementById('pay').addEventListener('click', function () { setTimeout(funct
     await api('addMessage', { orderNo: x.orderNo, token: x.token, type: 'question', text: `E2E_긴_문의_${'가나다라마바사아자차카타파하'.repeat(12)}` });
     await adminApi('adminAddRequest', { orderNo: x.orderNo, text: 'E2E 모바일 메일 요청', files: [{ name: 'E2E_아주_긴_메일_첨부_파일_이름_모바일_확인용_자료입니다.docx', mime: MIME.docx, data: B64(zipBytes(1500, 4)) }] });
     await ap.goto(`${BASE}/admin/#`);
-    await ap.waitForSelector(`.wk[data-no="${x.orderNo}"] .th-list`);
+    await ap.waitForSelector(`.wk[data-no="${x.orderNo}"] .rq-text`);
     await noHScroll(ap, '모바일 대시보드 흐름');
+    await ap.click(`.wk[data-no="${x.orderNo}"] .rq-detail > summary`);
+    await ap.waitForSelector(`.wk[data-no="${x.orderNo}"] .th-list`);
+    await noHScroll(ap, '모바일 대시보드 흐름(하나씩 보기)');
+  }));
+
+  /* ---------------------------------------------------------------- 47: 간편 신청서(2026-12-04) */
+  await check(47, '간편 신청서: 논문 작성 99,000원(분량은 고르기만), 요청사항 길게, 받고 싶은 날이 전달 예정일, 파일은 선택, 결제 화면으로 바로', async () => withUnit(async () => withCtx({}, async (p, c) => {
+    await c.route('https://skkc.co.kr/**', (r) => r.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: '<html><body>shop</body></html>' }));
+    await p.goto(`${BASE}/paper/new/`);
+    await p.waitForSelector('#eoForm #eoReq');
+    const kinds = await text(p, '.eo-kinds');
+    for (const s2 of ['논문 작성', '99,000원', '수정·첨삭', '49,000원', 'PPT 제작', '무엇이든 요청']) has(kinds, s2, '맡길 일 네 가지');
+    eq((kinds.match(/49,000원/g) || []).length, 3, '수정·첨삭·PPT·무엇이든 요청은 49,000원');
+    const req = `E2E 간편 신청: 행정학 졸업논문, 40자 25행으로 써 주세요.\n${'교수님 요청을 빠짐없이 길게 적습니다. '.repeat(160)}`.trim();
+    ok(req.length > 3000, `요청사항이 3,000자를 넘음(${req.length}자)`);
+    await p.fill('#eoReq', req);
+    await p.click('.eo-pages .qo-seg-i:has-text("80 Page")');
+    has(await text(p, '#eoSum'), '99,000원', '분량을 골라도 금액은 그대로');
+    const min = await p.$eval('#eoDue', (el) => el.min);
+    const d = new Date(`${min}T12:00:00`); d.setDate(d.getDate() + 4);
+    const want = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    await p.fill('#eoDue', want);
+    await p.setInputFiles('[data-file="materials"]', [docx('E2E_간편_양식.docx', 1500)]);
+    await waitText(p, '[data-up="materials"]', 'E2E_간편_양식.docx');
+    await p.fill('#eoName', 'E2E간편');
+    await p.fill('#eoPhone', '010-5555-0047');
+    await p.fill('#eoEmail', mail('easy'));
+    await p.click('#eoSubmit');
+    await p.waitForSelector('.handoff-card', { timeout: 30000 });
+    has(await text(p, '.handoff-card'), '99,000원', '결제 연결 화면 금액');
+    const no = ((await text(p, '.handoff-ok')).match(/NA\d{6}-[A-Z0-9]{4}/) || [])[0];
+    ok(no, '주문번호가 보이지 않음');
+    const o = await adminOrder(no);
+    eq([o.productName, o.amount, o.input.paper.task, o.input.paper.pages, o.input.common.due], ['논문 작성', 99000, 'write', 80, want], '접수된 주문');
+    ok(String(o.eta || '').startsWith(want), `전달 예정일이 받고 싶은 날이 아님: ${o.eta}`);
+    eq(o.input.common.request, req, '요청사항 전문');
+    eq(o.files.customer.map((f) => f.name), ['E2E_간편_양식.docx'], '올린 파일');
+    eq(o.revisions.allowed, 1, '논문 작성의 무상 수정');
+  })));
+  await check(47, '간편 신청서: 무엇이든 요청도 49,000원(분량 없음), 서비스 페이지에서 온 작업·논문 종류는 고를 일과 요청사항 첫 줄로', async () => withCtx({}, async (p) => {
+    await p.goto(`${BASE}/paper/new/?task=edit&type=bachelor`);
+    await p.waitForSelector('#eoForm #eoReq');
+    eq(await p.$eval('input[name="eoKind"]:checked', (el) => el.value), 'fix', '첨삭 링크는 수정·첨삭');
+    const pre = await p.inputValue('#eoReq');
+    has(pre, '원고 첨삭을 맡기고 싶어요.', '작업 첫 줄');
+    has(pre, '논문 종류: 학사·졸업논문', '논문 종류 줄');
+    has(await text(p, '#eoSum'), '49,000원', '수정·첨삭 금액');
+    await p.goto(`${BASE}/paper/new/?task=proposal`);
+    await p.waitForSelector('#eoForm #eoReq');
+    eq(await p.$eval('input[name="eoKind"]:checked', (el) => el.value), 'custom', '계획서 링크는 무엇이든 요청');
+    has(await p.inputValue('#eoReq'), '연구계획서 작성을 맡기고 싶어요.', '계획서 첫 줄');
+    has(await text(p, '#eoSum'), '49,000원', '무엇이든 요청 금액');
+    has(await text(p, '#eoSubmit'), '49,000원 결제하고 신청하기', '결제 버튼');
+    eq(await p.locator('.eo-pages').count(), 0, '무엇이든 요청은 분량을 고르지 않음');
+    await p.click('.eo-kind:has-text("PPT 제작")');
+    has(await text(p, '#eoSum'), '발표 PPT 제작', 'PPT로 바꾸면 요약도 바뀜');
+    await noHScroll(p, '간편 신청서');
   }));
 }
 
@@ -2974,7 +3040,7 @@ async function timeTravel() {
       await p.goto(ordersUrl(S));
       await p.waitForSelector('.ord-card');
       eq(await text(p, '.ord-card .sim-mark'), '가상 데이터, 실제 연구 결과 아님', '삭제 뒤 가상 데이터 표시');
-      eq(await p.$$eval('.next-svc a[href^="/paper/new/"]', (els) => els.length), 0, '삭제 뒤 논문 작성 연결 수');
+      eq(await p.$$eval('.next-svc a[href^="/paper/new/"]', (els) => els.filter((a) => !/[?&]task=(survey|stats)\b/.test(a.getAttribute('href'))).length), 0, '삭제 뒤 논문 작성 연결 수');
     });
   });
   await check(39, '조회 키는 180일 뒤 만료되어 주문이 열리지 않고, 연락처와 비밀번호로 다시 확인해야 열림', async () => {

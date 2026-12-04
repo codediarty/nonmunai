@@ -76,6 +76,7 @@ var DEFAULT_SETTINGS = {
   holidays: ['2026-12-25,2027-01-01,2027-02-16,2027-02-17,2027-02-18,2027-03-01', '쉬는 날(예정일 계산에서 제외)'],
   retentionDays: ['90', '전달 완료 후 파일 보관 일수(지나면 자동 삭제)'],
   revisionDays: ['30', '전달 후 수정 요청을 받는 일수'],
+  easyPages: ['15,20,30,50,80,100,130', '간편 신청서에서 고를 수 있는 논문 분량(Page, 쉼표로 구분). 금액은 분량과 관계없이 같음'],
   draftExpireDays: ['3', '제출하지 않은 작성 중 주문 자동 정리 일수'],
   unpaidExpireDays: ['30', '결제하지 않은 주문 자동 취소 일수'],
   maxFileMB: ['20', '파일 1개 최대 용량(MB)'],
@@ -97,7 +98,7 @@ var DEFAULT_SETTINGS = {
 };
 
 var PUBLIC_SETTING_KEYS = ['siteName', 'siteUrl', 'skkcEnabled', 'skkcCustomUrl', 'skkcLinks', 'skkcProducts', 'skkcUnitUrl', 'skkcUnitPrice', 'bankEnabled', 'bankName', 'bankAccount', 'bankHolder', 'tossEnabled', 'tossClientKey',
-  'dailyCapacity', 'holidays', 'maxFileMB', 'bizName', 'bizCeo', 'bizNo', 'bizMailOrder', 'bizAddress', 'bizPhone', 'bizEmail', 'noticeBanner', 'addonServices', 'retentionDays', 'revisionDays', 'replyTo'];
+  'dailyCapacity', 'holidays', 'maxFileMB', 'bizName', 'bizCeo', 'bizNo', 'bizMailOrder', 'bizAddress', 'bizPhone', 'bizEmail', 'noticeBanner', 'addonServices', 'retentionDays', 'revisionDays', 'replyTo', 'easyPages'];
 
 /* ------------------------------------------------------------------ 속성·저장소 */
 function props_() { return PropertiesService.getScriptProperties(); }
@@ -381,12 +382,20 @@ var DEFAULT_CATALOG = {
     { code: 'T-FB', service: 'statistics', task: 'revise', name: '통계 재분석·교수님 피드백 반영', price: 39000, days: 2, includes: ['피드백 전체 일괄 재분석·수정', '수정된 통계표', '수정표 포함', '반영 부분 파란색 표시'] },
     { code: 'T-SIM', service: 'statistics', task: 'simulation', name: '학습용 시뮬레이션 데이터 분석', price: 19000, days: 2, includes: ['교육용 가상 데이터 생성', '분석 절차 실습 결과와 해설'], excludes: ['실제 연구 결과로 사용 불가(가상 데이터 표시)'] },
     { code: 'T-ADV', service: 'statistics', task: 'advanced', name: '심화 분석(매개·조절효과)', price: 19000, days: 1, addon: true, includes: ['PROCESS Macro 매개·조절효과 분석'] },
+    // 간편 신청(2026-12-04 운영자 요청 '완전 단일가, 페이지는 고객이 고르게, 요청사항만 구구절절'): 논문 작성은 분량과 관계없이 한 가격,
+    // PPT 제작은 따로, 그 밖의 일은 '무엇이든 요청'(요청을 보고 금액을 안내하고 그 금액을 결제)
+    { code: 'P-WRITE', service: 'paper', task: 'write', name: '논문 작성', price: 99000, days: 3, includes: ['요청사항에 맞춘 논문 본문(고른 분량)', '실존 참고문헌과 본문 인용(APA 7판)', '전공 분야 박사 최종 검수', '수정 1회'] },
+    // 수정·첨삭(2026-12-04 운영자 요청 '수정 첨삭은 다 49000원으로 통일'): 원고 첨삭·교수님 피드백 반영 모두 한 가격(결과물 추가 수정 A-REVISION도 같은 금액)
+    { code: 'P-FIX', service: 'paper', task: 'fix', name: '수정·첨삭', price: 49000, days: 2, includes: ['원고 문장 교정과 다듬기(맞춤법·비문·용어 통일)', '교수님 피드백·심사 의견 반영', '요청하신 부분 수정 보완', '수정 내역 표시본과 정리본'] },
+    { code: 'P-PPT', service: 'paper', task: 'ppt', name: '발표 PPT 제작', price: 49000, days: 2, payUrl: 'https://skkc.co.kr/shop_view/?idx=134', includes: ['요청사항에 맞춘 발표 자료(15~20장 안팎)', 'PPT 원본과 PDF 파일', '장표별 발표 스크립트', '수정 1회'] },
+    // 무엇이든 요청(2026-12-04 운영자 요청 '무엇이든 요청도 49000원으로'): 연구계획서·설문·통계 등 그 밖의 일 1건, 바로 결제
+    { code: 'P-CUSTOM', service: 'paper', task: 'custom', name: '무엇이든 요청', price: 49000, days: 2, includes: ['요청하신 작업 1건(연구계획서·설문지·통계분석 등)', '작업이 커서 금액이 더 들면 시작 전에 먼저 안내'] },
     // 공통 추가 옵션: 심사 발표 PPT, 영문 논문 작성(10쪽 단위)이 앞, 일정·형식 옵션이 뒤
     { code: 'A-PPT', service: 'addon', name: '심사 발표 PPT·PDF 제작', price: 49000, days: 1, addon: true, includes: ['논문 핵심을 담은 발표 자료(15~20장)', 'PPT 원본과 PDF 파일 함께 제공', '장표별 발표 스크립트', '표·그림을 살린 학술 발표 디자인'] },
     { code: 'A-ENGLISH', service: 'addon', name: '영문 논문 작성(10 Page 단위)', price: 29000, baseUnits: 0, unitLabel: '쪽', unitSize: 10, unitPrice: 29000, days: 3, addon: true, includes: ['학술 영어로 원고 작성', '영문 초록과 주제어', '영문 참고문헌 형식 정리'] },
     { code: 'A-PRIORITY', service: 'addon', name: '우선 처리', price: 29000, addon: true, includes: ['작업 순서를 앞당겨 납기 단축(가능한 경우에만 선택 가능)'] },
     { code: 'A-FORMAT', service: 'addon', name: '학교·학술지 양식 상세 적용', price: 19000, addon: true, includes: ['제출 양식(여백·글꼴·표·그림·목차 서식) 상세 적용'] },
-    { code: 'A-REVISION', service: 'addon', name: '추가 수정 1회', price: 19000, addon: true, includes: ['전달 후 수정 요청 1회 추가'] },
+    { code: 'A-REVISION', service: 'addon', name: '추가 수정 1회', price: 49000, addon: true, includes: ['전달 후 수정 요청 1회 추가'] },
   ],
   settings: {
     priorityEnabled: true,
@@ -394,6 +403,35 @@ var DEFAULT_CATALOG = {
     payInFullDiscountRate: 0,
   },
 };
+
+// 사이트 안내 문구에 쓰는 가격(2026-12-04 단일가): 논문 완성 상품은 종류·분량과 관계없이 논문 작성 가격, 첨삭·피드백 반영·연구계획서는
+// 수정·첨삭 가격(추가 분량 요금 없음). 예전 상품 코드는 예전 신청서(?old=1·?detail=1)와 결제 상품 때문에 가격표에 그대로 두고,
+// 홈·가격 안내·서비스 소개·자주 묻는 질문·llms.txt 같은 안내 문구만 이 가격으로 보여 준다
+function displayCatalogFrom(catalog) {
+  var c = JSON.parse(JSON.stringify(catalog || DEFAULT_CATALOG));
+  var easy = ['P-WRITE', 'P-FIX', 'P-PPT', 'P-CUSTOM'];
+  // 서버 가격표에 새 상품이 아직 없으면 기본 가격표의 것을 더한다
+  easy.forEach(function (code) { if (!findItem(c, code)) { var d = findItem(DEFAULT_CATALOG, code); if (d) c.items.push(JSON.parse(JSON.stringify(d))); } });
+  var write = findItem(c, 'P-WRITE');
+  var fix = findItem(c, 'P-FIX');
+  var custom = findItem(c, 'P-CUSTOM');
+  c.items.forEach(function (it) {
+    // 설문조사·통계분석도 무엇이든 요청 한 건 가격으로(2026-12-04 운영자 요청 '설문·통계도 맞춰'). 견적형(응답자 모집)과 추가 옵션은 그대로
+    if ((it.service === 'survey' || it.service === 'statistics') && custom && !it.quoteOnly && !it.addon) { it.price = custom.price; return; }
+    if (it.service !== 'paper' || /-EDIT[23]$/.test(it.code) || easy.indexOf(it.code) >= 0) return;
+    if (it.task === 'full' ? !write : !fix) return;
+    it.price = it.task === 'full' ? write.price : fix.price;
+    if (it.unitSize) it.unitPrice = 0;
+  });
+  return c;
+}
+var DISPLAY_CATALOG = displayCatalogFrom(DEFAULT_CATALOG);
+// 안내 문구의 정가 표시는 석사학위논문만(단일가라 종류마다 할인율이 달라 보이지 않게)
+var DISPLAY_LIST_PRICE = { 'P-MASTER-FULL': 249000 };
+function displayListFor(code, price) {
+  var l = DISPLAY_LIST_PRICE[code];
+  return l && l > (Number(price) || 0) ? l : 0;
+}
 
 // 정가: 할인 행사 가격과 함께 보여 주는 기준 가격(표시용, 결제 금액 계산에는 쓰지 않음)
 var LIST_PRICE = {
@@ -425,7 +463,18 @@ function promoText(list, price) {
 // 분량 표기: 80 Page
 function pageLabel(n) { return n ? n + ' Page' : ''; }
 
-var TASK_LABELS = { full: '논문 완성(전체 구성·본문)', edit: '논문 첨삭·교정', feedback: '교수님 피드백 반영', proposal: '연구계획서 작성' };
+var TASK_LABELS = { full: '논문 완성(전체 구성·본문)', edit: '논문 첨삭·교정', feedback: '교수님 피드백 반영', proposal: '연구계획서 작성', write: '논문 작성', fix: '수정·첨삭', ppt: '발표 PPT 제작', custom: '무엇이든 요청' };
+// 간편 신청서의 작업과 상품 코드(2026-12-04)
+var EASY_CODES = { write: 'P-WRITE', fix: 'P-FIX', ppt: 'P-PPT', custom: 'P-CUSTOM' };
+// 가격표 '기본 납기' 칸 문구(빌드 때와 운영 가격으로 다시 채울 때 같이 씀): 간편 신청 상품은 받고 싶은 날을 직접 고르니
+// 가장 빠른 날로, 일정이 정해지지 않은 추가 옵션(추가 수정 등)은 요청 후 안내
+function daysText(it) {
+  if (!it) return '';
+  var easy = false;
+  for (var k in EASY_CODES) if (EASY_CODES[k] === it.code) easy = true;
+  if (Number(it.days) > 0) return (easy ? '빠르면 ' : '') + '영업일 ' + it.days + '일';
+  return it.addon ? '요청 후 안내' : '견적 후 안내';
+}
 
 // 논문 첨삭 추가 옵션이 쓸 수 있는 논문 유형
 var EDIT_TYPES = ['master', 'doctor', 'journal', 'bachelor', 'report', 'youth', 'personal'];
@@ -508,7 +557,20 @@ function computeQuote(catalog, input) {
   var main = null;
   var service = input.service;
 
-  if (service === 'paper') {
+  if (service === 'paper' && EASY_CODES[(input.paper || {}).task]) {
+    // 간편 신청서: 논문 작성(분량과 관계없이 한 가격)·PPT 제작은 정가, 무엇이든 요청은 요청을 보고 금액 안내
+    var ep = input.paper || {};
+    main = findItem(catalog, EASY_CODES[ep.task]) || findItem(DEFAULT_CATALOG, EASY_CODES[ep.task]);
+    if (main) {
+      // 가격표에서 견적형으로 돌려 둔 경우(price 0 또는 quoteOnly)에만 금액을 나중에 안내한다
+      if (main.quoteOnly || !main.price) {
+        lines.push({ code: main.code, name: main.name, qty: 1, unitPrice: 0, amount: 0, note: '요청을 보고 금액 안내', pending: true });
+        reasons.push('요청 내용을 확인한 뒤 금액과 일정을 먼저 안내드려요. 안내받은 금액을 결제하시면 바로 시작해요.');
+      } else lines.push(line(main));
+      days = main.days || 0;
+      includes = (main.includes || []).map(function (x) { return ep.pages ? String(x).replace('(고른 분량)', '(' + ep.pages + ' Page)') : String(x).replace('(고른 분량)', ''); });
+    }
+  } else if (service === 'paper') {
     var p = input.paper || {};
     var level = p.task === 'edit' && p.editLevel && p.editLevel !== 'basic' ? p.editLevel : '';
     main = findItem(catalog, paperItemCode(p.typeId, p.task, level));
@@ -1028,7 +1090,7 @@ function normalizeInput_(service, raw) {
     common: {
       fieldId: str_(common.fieldId, 20), fieldText: str_(common.fieldText, 80), school: str_(common.school, 80), dept: str_(common.dept, 80),
       purpose: str_(common.purpose, 30), topicKnown: str_(common.topicKnown, 10), title: str_(common.title, 200), keywords: (common.keywords || []).slice(0, 5).map(function (k) { return str_(k, 30); }),
-      due: str_(common.due, 10), outputFormat: str_(common.outputFormat, 10), request: str_(common.request, 3000), method: str_(common.method, 20),
+      due: str_(common.due, 10), outputFormat: str_(common.outputFormat, 10), request: str_(common.request, REQUEST_MAX), method: str_(common.method, 20),
     },
     addons: (function (ad) {
       return {
@@ -1123,7 +1185,7 @@ function revisionAllowance_(o) {
   var q = orderData_(o).quote || {};
   var allowed = 0;
   (q.lines || []).forEach(function (l) { if (l.code === 'A-REVISION') allowed += l.qty || 1; });
-  if (/FULL$|PROP$|-EDIT3$/.test(q.mainCode || '') || /^S-FULL$/.test(q.mainCode || '')) allowed += 1;
+  if (/FULL$|PROP$|-EDIT3$/.test(q.mainCode || '') || ['S-FULL', 'P-WRITE', 'P-PPT'].indexOf(q.mainCode || '') >= 0) allowed += 1;
   return allowed;
 }
 
@@ -1256,7 +1318,8 @@ function api_config() {
 
 // 긴 요청 사항: 바로 결제 때 결제 화면 주소(skkc.co.kr 8KB 한도)에 다 담지 못한 전문을 6시간 맡아 두었다가
 // 주문을 만들 때(createOrder의 input.common.requestKey) 붙인다. 주소에는 앞부분만 담겨 온다(requestCut). 2026-11-24
-var REQUEST_MAX = 3000;
+// 요청 사항 최대 길이(2026-12-04 간편 신청서에서 요청사항을 길게 적게 3,000자 → 8,000자)
+var REQUEST_MAX = 8000;
 var STASH_TTL = 21600;
 
 function api_stashRequest(req) {
@@ -1322,6 +1385,11 @@ function api_createOrder(req) {
       name: name, email: email, phone: phone, tokenKey: randomString_(16), quoteRequired: quote.quoteRequired, priority: !!input.addons.priority,
       folderId: '', memo: '', revisionsUsed: 0, deletedState: '',
     };
+    // 간편 신청서는 고객이 고른 '받고 싶은 날'을 전달 예정일로(작업을 시작할 때 그대로 씀)
+    if (isEasyTask_(input) && /^\d{4}-\d{2}-\d{2}$/.test(input.common.due || '')) {
+      var want = toDate_(input.common.due + 'T18:00:00+09:00');
+      if (want && want.getTime() > now_().getTime()) o.eta = want;
+    }
     var salt = randomString_(8);
     o.pinHash = salt + '$' + hashPin_(pin, salt);
     setOrderData_(o, {
@@ -1354,8 +1422,21 @@ function sanitizeDesign_(d) {
   return out;
 }
 
+// 간편 신청서 작업(2026-12-04): 논문 작성·수정·첨삭·PPT 제작·무엇이든 요청
+var EASY_TASK_LABEL = { write: '논문 작성', fix: '수정·첨삭', ppt: 'PPT 제작', custom: '무엇이든 요청' };
+function isEasyTask_(input) { return !!(input && input.service === 'paper' && input.paper && EASY_TASK_LABEL[input.paper.task]); }
+
 function summaryOf_(input, quote, design) {
   var parts = [];
+  if (isEasyTask_(input)) {
+    // 목록에서 알아보기 쉽게: 작업 · 분량 · 받고 싶은 날 · 요청 첫 줄
+    parts.push(EASY_TASK_LABEL[input.paper.task]);
+    if (input.paper.pages) parts.push(input.paper.pages + '쪽');
+    if (/^\d{4}-\d{2}-\d{2}$/.test(input.common.due || '')) parts.push(Number(input.common.due.slice(5, 7)) + '/' + Number(input.common.due.slice(8, 10)) + '까지');
+    var first = String(input.common.request || '').split('\n').map(function (x) { return x.trim(); }).filter(String)[0] || '';
+    if (first) parts.push(first.slice(0, 40));
+    return parts.filter(String).join(' · ').slice(0, 120);
+  }
   if (input.service === 'paper') {
     var typeLabel = { master: '석사', doctor: '박사', journal: '학술지', bachelor: '학사', report: '보고서', youth: '청소년 탐구', personal: '개인 연구', short: '소논문' }[input.paper.typeId] || '';
     parts.push(typeLabel);
@@ -1782,8 +1863,8 @@ function recalcPay_(o, pays) {
   return t;
 }
 
-// at: 실제로 받은 날(관리자가 적은 날짜). 없으면 지금
-function confirmPayment_(o, p, method, memo, at) {
+// at: 실제로 받은 날(관리자가 적은 날짜). 없으면 지금. detail: 운영자 알림에 덧붙일 말(아임웹 자동 확인 등)
+function confirmPayment_(o, p, method, memo, at, detail) {
   p.status = 'confirmed';
   p.method = method || p.method;
   p.confirmedAt = at || now_();
@@ -1796,7 +1877,7 @@ function confirmPayment_(o, p, method, memo, at) {
     saveOrder_(o);
     addHistory_(o.orderNo, '', p.kind === 'extra' ? '추가 결제가 확인되었습니다.' : '결제가 확인되었습니다.', 'system');
   }
-  notifyOperator_(o, '결제 확인됨', won(p.amount) + ' · ' + ({ toss: '토스페이먼츠', skkc: '성균관컨설팅', bank: '무통장입금' }[p.method] || p.method));
+  notifyOperator_(o, '결제 확인됨', won(p.amount) + ' · ' + ({ toss: '토스페이먼츠', skkc: '성균관컨설팅', bank: '무통장입금' }[p.method] || p.method) + (detail ? ' · ' + detail : ''));
 }
 
 function purgeOrderContent_(o, reason) {
@@ -2159,8 +2240,11 @@ function api_adminUpdateStatus(req) {
   if (req.eta) { var d = toDate_(req.eta + 'T18:00:00+09:00'); if (d) o.eta = d; }
   // 결과물을 메일·메신저로 따로 보낸 주문(2026-12-01): 보낸 날을 적어 전달 완료로만 표시하고 고객 메일은 보내지 않을 수 있다
   if (status === 'delivered' && (!o.deliveredAt || req.date)) o.deliveredAt = payDate_(req.date) || o.deliveredAt || now_();
+  // 작업 완료(2026-12-04 운영자 요청 '작업완료 버튼도 없네'): 결과물을 따로 보낸 주문도 끝낼 수 있게. 전달한 날이 없으면 오늘을 전달일로(수정 요청 기간 계산)
+  if (status === 'completed' && !o.deliveredAt) o.deliveredAt = payDate_(req.date) || now_();
   saveOrder_(o);
   addHistory_(o.orderNo, status, msg || defaultStatusMessage_(status, o), 'admin', str_(req.internal, 1500));
+  if (status === 'completed') markMessagesDone_(o.orderNo);
   if (status === 'delivered') {
     markMessagesDone_(o.orderNo);
     if (req.notify !== false) {
@@ -2790,6 +2874,35 @@ function orderCard_(o, extraRows) {
   return rows;
 }
 
+// 아임웹 상품 결제 주소: 가격표의 결제 링크 → 설정 skkcProducts(상품 코드별 링크). 없으면 ''
+function productUrl_(code) {
+  var it = findItem(catalog_(), code);
+  if (it && it.payUrl && /^https?:\/\//.test(it.payUrl)) return it.payUrl;
+  try {
+    var m = JSON.parse(setting_('skkcProducts') || '{}');
+    if (m && /^https?:\/\//.test(String(m[code] || ''))) return String(m[code]);
+  } catch (e) { }
+  return '';
+}
+
+// 전달 메일의 수정 안내(2026-12-04): 남은 무상 수정, 수정 요청 기한, 추가 수정 결제 버튼(결제하면 46_imweb이 이 주문에 자동으로 더함)
+function revisionBlock_(o) {
+  var allowed = revisionAllowance_(o);
+  var left = Math.max(0, allowed - (o.revisionsUsed || 0));
+  var until = new Date((toDate_(o.deliveredAt) || now_()).getTime() + settingNum_('revisionDays', 30) * 86400000);
+  var it = findItem(catalog_(), 'A-REVISION');
+  var url = productUrl_('A-REVISION');
+  var head = left ? '무상 수정이 <b>' + left + '회</b> 남아 있어요.' : allowed ? '포함된 무상 수정을 모두 쓰셨어요.' : '이 주문에는 무상 수정이 포함되어 있지 않아요.';
+  var how = '수정 요청은 <b>' + korDate_(until) + '</b>까지 주문 페이지의 수정 요청 칸에 고칠 부분을 한 번에 모아 적어 주세요. 저희 쪽 오류나 누락은 횟수와 관계없이 무상으로 고쳐 드려요.';
+  var more = it && it.price ? '수정이 더 필요하면 추가 수정 1회를 <b>' + won(it.price) + '</b>에 결제하실 수 있어요. 결제하시면 이 주문에 자동으로 더해지고 바로 수정 요청을 남기실 수 있어요.' : '';
+  return '<div style="margin:18px 0;padding:16px 18px;border-radius:12px;background:#F4F6FE;border:1px solid #DCE3FB">' +
+    '<p style="margin:0 0 6px;font-size:13px;font-weight:800;color:#2346E8">수정 요청 안내</p>' +
+    '<p style="margin:0;font-size:15px;line-height:1.7;color:#0F1B3D">' + head + ' ' + how + '</p>' +
+    (more ? '<p style="margin:10px 0 0;font-size:14px;line-height:1.7;color:#2B3446">' + more + '</p>' : '') +
+    (more && url ? '<p style="margin:12px 0 0"><a href="' + escHtml_(url) + '" style="display:inline-block;padding:10px 16px;border-radius:10px;background:#FFFFFF;border:1px solid #2346E8;color:#2346E8;font-weight:700;font-size:14px;text-decoration:none">추가 수정 결제하기(' + won(it.price) + ')</a></p>' : '') +
+    '</div>';
+}
+
 // 고객 안내 메일: 더 알려 줄 내용은 답장으로(답장은 설정의 replyTo, 운영 메일로 간다)
 var REPLY_INVITE = '<p style="color:#4A5468;font-size:14px">학교 양식, 교수님 의견처럼 더 알려 주실 내용이 생기면 이 메일에 답장해 주세요. 주문 확인 화면의 메시지로 보내셔도 됩니다. 처음 주문서에 이어 붙여 담당자가 한 번에 확인합니다.</p>';
 
@@ -2839,8 +2952,19 @@ function mailCustomer_(o, kind, extra) {
     case 'paid':
       subject = '[논문AI] 결제가 확인되었습니다 (' + o.orderNo + ')';
       title = '결제가 확인되었습니다';
-      body = '<p>' + name + '님, 결제가 정상적으로 확인되었습니다. 작업은 순서대로 진행되고 있습니다.</p>';
-      card = orderCard_(o, [['결제 금액', won(o.paidAmount)]]);
+      if (extra.revisions) {
+        // 추가 수정을 따로 결제한 경우(2026-12-04): 수정 요청을 남기는 곳을 바로 안내
+        var revLeft = Math.max(0, revisionAllowance_(o) - (o.revisionsUsed || 0));
+        body = '<p>' + name + '님, 추가 수정 ' + extra.revisions + '회 결제가 확인되었어요. 주문 페이지의 결과물 아래 <b>수정 요청</b> 칸에 고칠 부분을 한 번에 모아 적어 주시면, 반영해서 다시 보내 드려요.</p>';
+        card = orderCard_(o, [['추가 수정', extra.revisions + '회'], ['남은 수정', revLeft + '회'], ['결제 금액', won(o.paidAmount)]]);
+        button = { label: '수정 요청 남기기', url: link };
+      } else if (extra.added) {
+        body = '<p>' + name + '님, 추가로 결제하신 ' + escHtml_(extra.added) + ' 결제가 확인되었어요. 주문에 함께 반영해서 진행할게요.</p>';
+        card = orderCard_(o, [['추가 상품', escHtml_(extra.added)], ['결제 금액', won(o.paidAmount)]]);
+      } else {
+        body = '<p>' + name + '님, 결제가 정상적으로 확인되었습니다. 작업은 순서대로 진행되고 있습니다.</p>';
+        card = orderCard_(o, [['결제 금액', won(o.paidAmount)]]);
+      }
       break;
     case 'materials':
       subject = '[논문AI] 자료 보완을 부탁드립니다 (' + o.orderNo + ')';
@@ -2864,12 +2988,15 @@ function mailCustomer_(o, kind, extra) {
       subject = '[논문AI] ' + what + '이 전달되었습니다 (' + o.orderNo + ')';
       title = what + '이 전달되었습니다';
       var note = extra.message ? '<div style="margin:14px 0;padding:14px 16px;background:#F8F9FC;border-radius:10px;border:1px solid #E3E7F0">' + escHtml_(extra.message).replace(/\n/g, '<br>') + '</div>' : '';
-      var tail = '<p>내용을 확인하시고 수정이 필요하면 주문 페이지에서 바로 요청해 주세요.</p><p style="color:#6B7487;font-size:13px">보안을 위해 파일은 전달일부터 ' + days + '일 동안 보관된 뒤 자동 삭제됩니다.</p>';
+      // 남은 무상 수정, 수정 요청 기한, 추가 수정 결제 링크(2026-12-04 운영자 요청 '메일 본문도 알아서 잘 적고 추가 수정 결제 링크도')
+      var tail = revisionBlock_(o) + '<p style="color:#6B7487;font-size:13px">보안을 위해 파일은 전달일부터 ' + days + '일 동안 보관된 뒤 자동 삭제됩니다.</p>';
       body = '<p>' + name + '님, 요청하신 ' + what + '을 주문 페이지에 올려 두었습니다. 아래 버튼을 눌러 내려받아 주세요.</p>' + note + tail;
       if (att && att.blobs && att.blobs.length) {
         attached = '<p>' + name + '님, 요청하신 ' + what + '을 이 메일에 첨부해 보내 드립니다. 주문 페이지에서도 언제든 다시 내려받으실 수 있습니다.</p>' + note + tail;
       }
-      card = orderCard_(o, [['전달일', korDate_(now_())]].concat(att && att.names && att.names.length ? [['파일', att.names.map(escHtml_).join('<br>')]] : []));
+      // 첨부하지 않고 보내도(용량 초과, 첨부 끔) 어떤 파일을 보냈는지 적는다
+      var sentNames = att && att.names && att.names.length ? att.names : filesFor_(o.orderNo).filter(function (f) { return f.kind === 'result'; }).map(function (f) { return f.name; });
+      card = orderCard_(o, [['전달일', korDate_(now_())]].concat(sentNames.length ? [['파일 ' + sentNames.length + '개', sentNames.slice(0, 12).map(escHtml_).join('<br>')]] : []));
       button = { label: '결과물 내려받기', url: link };
       break;
     case 'extra':
@@ -3002,7 +3129,7 @@ function orderDetailHtml_(o, opts) {
     put(job, '데이터 정보', t.dataInfo, 1000);
   }
   var req = [];
-  put(req, '요청 사항', c.request || '(따로 적은 요청 사항 없음)', 3200);
+  put(req, '요청 사항', c.request || '(따로 적은 요청 사항 없음)', 8200);
   put(req, '희망 마감일', c.due);
   if (p.task === 'edit') put(req, '첨삭 범위', p.editScope, 300);
   if (p.task === 'feedback') put(req, '교수님 피드백', p.feedbackText, 3000);
@@ -3095,6 +3222,7 @@ function pushNtfy_(title, message, click) {
  * 주문 고객이 아닌 메일(다른 사업 메일, 결제 알림 등)은 아무것도 저장하지 않는다.
  * 운영자가 고객에게 보낸 답장이 들어오면(숨은참조, 전달) '운영자 메일 답장'으로 붙이고 고객 화면에는 보이지 않는다.
  * 주문 찾기: 제목의 주문번호(RE: [논문AI] ... (NA261203-XXXX)) → 없으면 보낸 주소로 진행 중인 가장 최근 주문.
+ * 아임웹 '주문에 대한 결제가 완료되었습니다' 메일은 46_imweb으로 넘겨 논문AI 결제를 자동으로 확인한다(2026-12-04).
  *
  * 켜기: 편집기에서 installMailIn()을 한 번 실행(Gmail 읽기 권한 승인). 끄기: 설정 mailIn을 false로.
  */
@@ -3228,6 +3356,18 @@ function storeMailFiles_(o, atts, at) {
   return notes;
 }
 
+// 같은 메일을 이미 붙였는지: 같은 주문에 '메일로 받은 요청'이 앞뒤 10분 안에 있고 본문 첫머리가 같으면
+function sameMailMsg_(orderNo, at, text) {
+  var head = String(text || '').replace(/\s+/g, '').slice(0, 40);
+  var atMs = at ? toDate_(at).getTime() : 0;
+  return messagesFor_(orderNo).some(function (mm) {
+    if (mm.from !== 'customer' || mm.type !== 'email') return false;
+    var d = toDate_(mm.at);
+    if (!d || !atMs || Math.abs(d.getTime() - atMs) > 600000) return false;
+    return !head || String(mm.text || '').replace(/\s+/g, '').indexOf(head) >= 0;
+  });
+}
+
 function customerMail_(m, ctx, addr, subject, text, at, nos) {
   var hit = pickOrder_(ctx, [addr], nos);
   if (!hit) return 'skip';
@@ -3238,6 +3378,17 @@ function customerMail_(m, ctx, addr, subject, text, at, nos) {
   var notes = storeMailFiles_(o, atts.slice(0, 10), at);
   text = clean_(text, 3500);
   if (!text && !notes.length) return 'empty';
+  // 이미 붙인 메일을 다시 받은 경우(운영자가 지난 메일을 전달해 첨부만 다시 넣을 때 등, 2026-12-04): 본문은 다시 붙이지 않고 새 첨부만 저장
+  if (sameMailMsg_(o.orderNo, at, text)) {
+    var fresh = notes.filter(function (n) { return /고객 자료에 저장함$/.test(n); });
+    if (!fresh.length) return 'dup';
+    addHistory_(o.orderNo, '', '', 'system', '이미 붙인 메일의 첨부를 저장함: ' + fresh.join(', ').slice(0, 300));
+    log_('mailin', o.orderNo + ' ← ' + addr + ' 첨부만 ' + fresh.length);
+    if (String(setting_('mailInNotify')).toLowerCase() !== 'false') {
+      try { notifyOperator_(o, '메일로 받은 요청', subject, { text: '이미 붙인 메일의 첨부 파일을 고객 자료에 저장했어요.\n\n' + fresh.join('\n') }); } catch (e) { log_('mailin_notify', e.message); }
+    }
+    return 'customer';
+  }
   var other = String(o.email || '').toLowerCase() !== addr ? '\n\n(보낸 주소: ' + addr + ')' : '';
   var body = (text || '(본문 없이 첨부만 보냄)') + (notes.length ? '\n\n' + notes.join('\n') : '') + other;
   // 운영자도 같은 메일을 받은 메일함에서 보므로 '답하지 않은 메시지'로 세지 않는다
@@ -3268,6 +3419,8 @@ function ingestMail_(m, ctx) {
   var fromAddr = emailsIn_(m.getFrom())[0] || '';
   if (!fromAddr || fromAddr === ctx.me) return 'self';
   var subject = String(m.getSubject() || '');
+  // 아임웹 결제 완료 메일(운영 주소나 아임웹이 보낸 것만): 논문AI 결제를 자동 확인한다(46_imweb, 2026-12-04)
+  if (IMWEB_PAID_RE.test(subject) && (ctx.ops[fromAddr] || IMWEB_FROM_RE.test(fromAddr))) return imwebPaidMail_(m, ctx);
   var plain = String(m.getPlainBody() || '');
   var nos = subject.match(ORDER_NO_RE) || [];
   if (!ctx.ops[fromAddr]) return customerMail_(m, ctx, fromAddr, subject, stripQuoted_(plain), m.getDate(), nos);
@@ -3298,7 +3451,7 @@ function mailInRun_() {
   var from = since - MAILIN_OVERLAP_MS;
   var seen = {};
   try { seen = JSON.parse(p.getProperty('MAILIN_SEEN') || '{}') || {}; } catch (e) { seen = {}; }
-  var res = { checked: 0, attached: 0, replies: 0 };
+  var res = { checked: 0, attached: 0, replies: 0, paid: 0 };
   var fresh = [];
   GmailApp.search('in:anywhere after:' + Math.floor(from / 1000), 0, MAILIN_MAX_THREADS).forEach(function (t) {
     t.getMessages().forEach(function (m) {
@@ -3320,6 +3473,7 @@ function mailInRun_() {
       var r = ingestMail_(f.m, ctx);
       if (r === 'customer') res.attached++;
       if (r === 'reply') res.replies++;
+      if (r === 'paid' || r === 'added') res.paid++;
     } catch (e) { log_('mailin_error', String(e.message || e).slice(0, 300)); }
   });
   // 다시 읽을 일이 없는 메일(겹쳐 읽는 구간보다 앞)은 기록에서 지운다
@@ -3352,6 +3506,338 @@ function uninstallMailIn() {
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'mailInJob') { ScriptApp.deleteTrigger(t); n++; } });
   log_('mailin', '자동 붙이기 트리거 삭제 ' + n);
   return { removed: n };
+}
+
+
+// ===== 46_imweb.gs =====
+/**
+ * 46_imweb: 아임웹 결제 완료 메일로 결제 자동 확인(2026-12-04 운영자 요청 '돈 받는 것도 왜 내가 클릭해야 돼. 자동으로 돼야지')
+ *
+ * skkc.co.kr(아임웹)에서 결제가 끝나면 운영 메일(contact@)로
+ * '[성균관컨설팅 …] [아임웹 주문번호] 주문에 대한 결제가 완료되었습니다.'가 오고, 자동 전달로 이 스크립트 계정 Gmail에 들어온다.
+ * 5분마다 메일을 읽는 45_mailin이 이 메일을 여기로 넘긴다. 메일의 고객명·아임웹 주문번호·주문일자·상품([논문AI]로 시작하는 것만)·
+ * 총 결제금액으로 논문AI 주문의 결제를 찾아, 운영자가 '받음 확인'을 누른 것과 똑같이 처리한다.
+ *  1. 고객명이 같은 주문의 결제 대기·확인 필요 결제 가운데 금액이 같은 것 → 그 결제를 받음으로(본 결제면 작업 시작)
+ *  2. 고객명이 달라도(가족이 결제 등) 결제 완료 화면 알림으로 '확인 필요'가 된 최근 주문의 결제 가운데 금액이 같은 것이 하나뿐이면 그 결제를
+ *  3. 요청된 결제 없이 추가 상품(추가 수정, PPT, 우선 처리 등)만 산 결제 → 고객명이 같은 주문(추가 수정은 가장 최근에 전달한 주문)에
+ *     받은 추가 결제와 금액 줄을 더한다. 추가 수정은 수정 요청 횟수가 그만큼 늘어난다
+ *  못 찾았거나 후보가 여럿이면 아무것도 바꾸지 않고 운영자에게 '아임웹 결제 확인 필요' 알림을 한 통 보낸다(관리자 화면의 버튼은 그대로).
+ * 같은 아임웹 주문은 한 번만 처리한다(처리한 번호는 스크립트 속성 IMWEB_SEEN과 결제 메모의 '아임웹 주문 번호'로 거름).
+ * 논문AI 상품이 없는 결제(다른 사업 상품)는 아무것도 남기지 않는다.
+ * 지난 메일 다시 읽기: 편집기에서 imwebBackfill() 실행(기본 7일).
+ */
+
+var IMWEB_PAID_RE = /주문에\s*대한\s*결제가\s*완료되었습니다/;
+var IMWEB_FROM_RE = /@(?:[a-z0-9-]+\.)*imweb\.me$/i;
+var IMWEB_ITEM_RE = /^\s*\[\s*논문\s*AI\s*\]\s*(.+?)\s*$/i;
+var IMWEB_TAG = '아임웹 주문 ';
+var IMWEB_SEEN_DAYS = 60;
+// 작업이 이미 시작된 주문: 결제를 확인하면 '결제가 확인되었습니다' 메일만 보낸다(관리자 결제 확인과 같음)
+var IMWEB_STARTED = ['received', 'checking', 'preparing', 'in_progress', 'review', 'needs_materials', 'delivered', 'revision', 'completed'];
+// 따로 결제해도 주문에 더할 수 있는 추가 상품
+var IMWEB_ADDONS = ['A-REVISION', 'A-PPT', 'A-PRIORITY', 'A-FORMAT', 'A-ENGLISH', 'T-ADV'];
+
+function normName_(s) { return String(s || '').replace(/\s+/g, '').replace(/님$/, '').toLowerCase(); }
+function moneyOf_(s) { var d = String(s || '').replace(/[^0-9]/g, ''); return d ? Number(d) : 0; }
+
+function imwebLines_(text) {
+  return String(text || '').replace(/\r\n?/g, '\n').replace(/ /g, ' ').split('\n').map(function (l) { return l.replace(/\s+$/, ''); });
+}
+
+// '고객명\t홍길동', '고객명 : 홍길동', '고객명' 다음 줄에 값. labels는 앞의 것부터 찾는다('결제'가 '결제수단'에 걸리지 않게 뒤에 구분자가 있어야 함)
+function imwebField_(lines, labels) {
+  for (var k = 0; k < labels.length; k++) {
+    var lab = labels[k];
+    for (var i = 0; i < lines.length; i++) {
+      var l = lines[i].trim();
+      if (l.indexOf(lab) !== 0) continue;
+      var rest = l.slice(lab.length);
+      if (rest && !/^[\s:：\t]/.test(rest)) continue;
+      rest = rest.replace(/^[\s:：\t]+/, '').trim();
+      if (rest) return rest;
+      for (var j = i + 1; j < lines.length && j <= i + 2; j++) {
+        var v = lines[j].trim();
+        if (!v) continue;
+        if (/^[^\s\t:]{1,10}\s*[\t:：]/.test(v)) break; // 다음 줄이 다른 항목이면 값이 없는 것
+        return v;
+      }
+    }
+  }
+  return '';
+}
+
+// 아임웹 결제 완료 메일 → { no, name, orderedAt, total, method, items: [{ name, qty }] }. 논문AI 상품이 없으면 items가 빈 배열
+function parseImwebPaid_(subject, text) {
+  var lines = imwebLines_(text);
+  var sm = /\[(\d{8,20})\]\s*주문/.exec(String(subject || ''));
+  var no = sm ? sm[1] : ((imwebField_(lines, ['주문번호']).match(/\d{8,20}/) || [''])[0]);
+  var name = clean_(imwebField_(lines, ['고객명', '주문자명', '주문자', '구매자']).replace(/\s*님$/, ''), 40);
+  var orderedAt = parseMailDate_(imwebField_(lines, ['주문일자', '주문일시', '결제일시', '결제일자']));
+  var total = moneyOf_(imwebField_(lines, ['총 결제금액', '총결제금액', '최종 결제금액', '총 결제 금액', '결제금액', '결제']));
+  var method = clean_(imwebField_(lines, ['결제수단', '결제 수단', '결제방법']), 30);
+  var start = -1, end = lines.length;
+  for (var i = 0; i < lines.length; i++) {
+    var t = lines[i].trim();
+    if (start < 0 && /^상품\s*정보/.test(t)) start = i + 1;
+    else if (start >= 0 && /^결제\s*정보/.test(t)) { end = i; break; }
+  }
+  if (start < 0) start = 0;
+  var items = [];
+  for (var k = start; k < end; k++) {
+    var line = lines[k].trim();
+    var im = IMWEB_ITEM_RE.exec(line);
+    if (im) {
+      var nm = im[1].replace(/\s+/g, ' ');
+      var q0 = /\s*[(（]\s*(\d{1,3})\s*개\s*[)）]\s*$/.exec(nm) || /\s+[x×]\s*(\d{1,3})\s*$/i.exec(nm);
+      if (q0) nm = nm.slice(0, q0.index).trim();
+      items.push({ name: nm, qty: q0 ? Math.max(1, Number(q0[1])) : 1, seen: !!q0 });
+      continue;
+    }
+    var cur = items[items.length - 1];
+    if (!cur || cur.seen) continue;
+    var q = /수량\s*[:：\t ]*\s*(\d{1,3})/.exec(line) || /^(?:[x×]\s*)?(\d{1,3})\s*개$/i.exec(line) || /^[x×]\s*(\d{1,3})$/i.exec(line);
+    if (q) { cur.qty = Math.max(1, Number(q[1])); cur.seen = true; }
+  }
+  return { no: no, name: name, orderedAt: orderedAt, total: total, method: method, items: items.map(function (x) { return { name: x.name, qty: x.qty }; }) };
+}
+
+// 아임웹 상품명 → 가격표 코드(상품명은 '[논문AI] ' + 가격표 상품명). 추가 수정은 이름이 조금 달라도 알아본다
+function imwebCode_(name, cat) {
+  var n = String(name || '').replace(/\s+/g, '');
+  if (/추가수정|수정·?첨삭|첨삭·?수정/.test(n)) return 'A-REVISION'; // 수정·첨삭(2026-12-04): 따로 산 결제는 전달한 주문의 추가 수정으로
+  var items = (cat && cat.items) || [];
+  for (var i = 0; i < items.length; i++) if (String(items[i].name || '').replace(/\s+/g, '') === n) return items[i].code;
+  if (/추가분량/.test(n)) return 'X';
+  if (/맞춤견적결제|주문결제|추가결제/.test(n)) return 'AMOUNT';
+  return '';
+}
+
+function imwebSeenMap_() {
+  try { return JSON.parse(prop_('IMWEB_SEEN') || '{}') || {}; } catch (e) { return {}; }
+}
+function imwebSeen_(no) {
+  if (!no) return false;
+  if (imwebSeenMap_()[no]) return true;
+  var tag = IMWEB_TAG + no;
+  return rows_('payments').some(function (r) { return String(r[8] || '').indexOf(tag) >= 0; });
+}
+function imwebMarkSeen_(no) {
+  if (!no) return;
+  var seen = imwebSeenMap_();
+  var nowMs = now_().getTime();
+  seen[no] = nowMs;
+  for (var k in seen) if (nowMs - Number(seen[k] || 0) > IMWEB_SEEN_DAYS * 86400000) delete seen[k];
+  props_().setProperty('IMWEB_SEEN', JSON.stringify(seen));
+}
+
+function imwebOpenPays_(o) {
+  return paymentsFor_(o.orderNo).filter(function (p) { return p.status === 'requested' || p.status === 'claimed'; });
+}
+
+// 메일 한 통(45_mailin이 넘김) → 'skip'(논문AI 결제 아님) | 'dup' | 'paid' | 'added' | 'unmatched'
+function imwebPaidMail_(m, ctx) {
+  try { if (m.isInTrash() || m.getThread().isInSpam()) return 'skip'; } catch (e) { }
+  var info = parseImwebPaid_(m.getSubject(), m.getPlainBody());
+  return applyImwebPaid_(info, ctx, m.getDate()).r;
+}
+
+function applyImwebPaid_(info, ctx, mailAt) {
+  if (!info || !info.items || !info.items.length) return { r: 'skip' };
+  if (info.no && imwebSeen_(info.no)) return { r: 'dup' };
+  var at = info.orderedAt || mailAt || now_();
+  var cat = catalog_();
+  var codes = info.items.map(function (it) { return imwebCode_(it.name, cat); });
+  var nm = normName_(info.name);
+  var orders = [];
+  for (var k in ctx.byNo) orders.push(ctx.byNo[k]);
+  // 아임웹 주문보다 먼저 만든 주문만(시계 차이 30분 여유)
+  var madeBefore = function (o) { var c = toDate_(o.createdAt); return !c || c.getTime() <= at.getTime() + 1800000; };
+  var named = orders.filter(function (o) { return nm && normName_(o.name) === nm && o.status !== 'cancelled' && madeBefore(o); });
+  var res;
+  // 1) 고객명과 금액이 같은 결제 대기·확인 필요 결제
+  var hits = [];
+  named.forEach(function (o) { imwebOpenPays_(o).forEach(function (p) { if (p.amount === info.total) hits.push({ o: o, p: p }); }); });
+  if (hits.length > 1) {
+    var claimed = hits.filter(function (h) { return h.p.status === 'claimed'; });
+    if (claimed.length === 1) hits = claimed;
+  }
+  // 같은 이름·금액의 결제가 여럿이면 결제한 상품으로 고른다(수정·첨삭과 PPT를 함께 맡긴 경우 등)
+  if (hits.length > 1) {
+    var sameItem = hits.filter(function (h) { return imwebItemFits_(h.o, info, codes); });
+    if (sameItem.length === 1) hits = sameItem;
+  }
+  // 2) 이름이 달라도 결제 완료 화면 알림으로 '확인 필요'가 된 최근 3일 주문의 같은 금액 결제가 하나뿐이면
+  if (!hits.length) {
+    orders.forEach(function (o) {
+      var c = toDate_(o.createdAt);
+      if (o.status === 'cancelled' || !madeBefore(o) || (c && at.getTime() - c.getTime() > 3 * 86400000)) return;
+      imwebOpenPays_(o).forEach(function (p) { if (p.status === 'claimed' && p.amount === info.total) hits.push({ o: o, p: p, byClaim: true }); });
+    });
+    if (hits.length > 1) return imwebUnmatched_(info, '이름이 다른 결제인데 같은 금액으로 결제 확인을 기다리는 주문이 여럿이라 고르지 않았어요.', hits.map(function (h) { return h.o; }));
+  }
+  if (hits.length === 1) res = imwebConfirm_(hits[0].o, hits[0].p, info, codes, at, hits[0].byClaim);
+  else if (hits.length > 1) return imwebUnmatched_(info, '같은 고객명으로 같은 금액의 결제를 기다리는 주문이 여럿이라 고르지 않았어요.', hits.map(function (h) { return h.o; }));
+  else if (codes.length && codes.every(function (c) { return IMWEB_ADDONS.indexOf(c) >= 0; }) && named.length) {
+    // 3) 요청된 결제 없이 추가 상품만 산 결제
+    res = imwebAddExtra_(imwebAddonTarget_(named, codes), info, codes, at, cat);
+  } else {
+    var why = !nm ? '메일에서 고객명을 읽지 못했어요.'
+      : !named.length ? '같은 고객명의 논문AI 주문이 없어요. 주문서 없이 결제했거나 다른 이름으로 주문했을 수 있어요.'
+        : '같은 고객명의 주문은 있지만 금액이 같은 결제 요청이 없어요(' + won(info.total) + ').';
+    return imwebUnmatched_(info, why, named);
+  }
+  imwebMarkSeen_(info.no);
+  return res;
+}
+
+// 결제한 아임웹 상품이 이 주문의 상품인지: 상품명이 같거나(공백 무시) 같은 상품으로 결제하는 코드(아임웹 상품을 함께 쓰는 짝)
+var IMWEB_SAME = { 'A-PPT': 'P-PPT', 'A-REVISION': 'P-FIX' };
+function imwebItemFits_(o, info, codes) {
+  var q = orderData_(o).quote || {};
+  var own = [o.productName].concat((q.lines || []).map(function (l) { return l.name; })).map(function (n) { return String(n || '').replace(/\s+/g, ''); });
+  return info.items.some(function (it, i) {
+    var c = codes[i];
+    return own.indexOf(String(it.name || '').replace(/\s+/g, '')) >= 0 || (c && (c === q.mainCode || IMWEB_SAME[c] === q.mainCode));
+  });
+}
+
+// 결제를 받음으로: 관리자 '받음 확인'과 같은 순서(작업 시작 또는 결제 확인 메일)
+function imwebConfirm_(o0, p0, info, codes, at, byClaim) {
+  var o = findOrder_(o0.orderNo) || o0;
+  var p = paymentsFor_(o.orderNo).filter(function (x) { return x.id === p0.id; })[0] || p0;
+  var wasStarted = IMWEB_STARTED.indexOf(o.status) >= 0;
+  if (!p.ref && info.name) p.ref = info.name;
+  var revs = 0;
+  // 추가 결제로 산 추가 수정은 수정 횟수 줄로 더한다(금액은 이미 요청한 추가 결제라 0원 줄. 본 결제의 추가 수정은 처음부터 금액 줄에 있음)
+  if (p.kind !== 'main') {
+    info.items.forEach(function (it, i) { if (codes[i] === 'A-REVISION') revs += it.qty || 1; });
+    if (revs) imwebAddLines_(o, [{ code: 'A-REVISION', name: '추가 수정 ' + revs + '회', qty: revs, unitPrice: 0, amount: 0, note: IMWEB_TAG + info.no + '(추가 결제로 받음)' }], 0);
+  }
+  var memo = '아임웹 결제 완료 메일로 자동 확인(' + IMWEB_TAG + (info.no || '번호 없음') + (info.method ? ', ' + info.method : '') + (byClaim && info.name ? ', 결제자 ' + info.name : '') + ')';
+  confirmPayment_(o, p, 'skkc', memo, at, '아임웹 결제 완료 메일로 자동 확인' + (info.method ? ' · ' + info.method : '') + (byClaim ? ' · 결제자 ' + info.name + '(주문 고객명과 다름)' : ''));
+  var fresh = findOrder_(o.orderNo);
+  if (wasStarted && fresh && fresh.payStatus === 'paid') mailCustomer_(fresh, 'paid', revs ? { revisions: revs } : {});
+  log_('imweb', (info.no || '-') + ' → ' + o.orderNo + ' ' + won(p.amount) + ' 자동 확인');
+  return { r: 'paid', orderNo: o.orderNo };
+}
+
+// 추가 상품을 붙일 주문: 추가 수정은 가장 최근에 전달한 주문, 나머지는 진행 중인 가장 최근 주문(없으면 가장 최근 주문)
+function imwebAddonTarget_(named, codes) {
+  var t = function (d) { d = toDate_(d); return d ? d.getTime() : 0; };
+  var list = named.slice();
+  if (codes.every(function (c) { return c === 'A-REVISION'; })) {
+    var done = list.filter(function (o) { return o.deliveredAt || ['delivered', 'revision', 'completed'].indexOf(o.status) >= 0; });
+    if (done.length) list = done;
+    list.sort(function (a, b) { return (t(b.deliveredAt) - t(a.deliveredAt)) || (t(b.createdAt) - t(a.createdAt)); });
+    return list[0];
+  }
+  var open = list.filter(function (o) { return ['completed', 'cancelled', 'draft'].indexOf(o.status) < 0; });
+  if (open.length) list = open;
+  list.sort(function (a, b) { return t(b.createdAt) - t(a.createdAt); });
+  return list[0];
+}
+
+// 요청된 결제 없이 산 추가 상품: 받은 추가 결제 한 건 + 금액 줄(주문 금액도 그만큼 늘림)
+function imwebAddExtra_(o0, info, codes, at, cat) {
+  var o = findOrder_(o0.orderNo) || o0;
+  var wasStarted = IMWEB_STARTED.indexOf(o.status) >= 0;
+  var lines = [], sum = 0, revs = 0;
+  info.items.forEach(function (it, i) {
+    var item = findItem(cat, codes[i]) || { code: codes[i], name: it.name, price: 0 };
+    var qty = it.qty || 1;
+    lines.push({ code: item.code, name: item.code === 'A-REVISION' ? '추가 수정 ' + qty + '회' : item.name, qty: qty, unitPrice: Number(item.price) || 0, amount: (Number(item.price) || 0) * qty, note: IMWEB_TAG + info.no });
+    sum += (Number(item.price) || 0) * qty;
+  });
+  if (sum !== info.total) {
+    // 가격표 금액과 실제 결제 금액이 다르면(할인, 가격 변경 전 결제 등) 실제 금액을 기준으로: 상품이 하나면 그 줄을, 여럿이면 차액 줄을 더한다
+    if (lines.length === 1) {
+      var only = lines[0];
+      if (only.code === 'A-REVISION' && only.unitPrice > 0 && info.total % only.unitPrice === 0 && info.total / only.unitPrice > only.qty) {
+        only.qty = info.total / only.unitPrice;
+        only.name = '추가 수정 ' + only.qty + '회';
+      }
+      only.amount = info.total;
+      only.unitPrice = Math.round(info.total / only.qty);
+    } else {
+      lines.push({ code: 'ADJUST', name: '아임웹 결제 금액 차이', qty: 1, unitPrice: info.total - sum, amount: info.total - sum, note: IMWEB_TAG + info.no });
+    }
+  }
+  lines.forEach(function (l) { if (l.code === 'A-REVISION') revs += l.qty; });
+  imwebAddLines_(o, lines, info.total);
+  var what = lines.filter(function (l) { return l.code !== 'ADJUST'; }).map(function (l) { return l.code === 'A-REVISION' ? l.name : l.name + (l.qty > 1 ? ' ×' + l.qty : ''); }).join(', ');
+  var id = addPayment_({ orderNo: o.orderNo, kind: 'extra', amount: info.total, status: 'requested', ref: info.name, memo: '추가 상품 결제: ' + what });
+  var p = paymentsFor_(o.orderNo).filter(function (x) { return x.id === id; })[0];
+  confirmPayment_(o, p, 'skkc', '아임웹 결제 완료 메일로 자동 확인(' + IMWEB_TAG + (info.no || '번호 없음') + (info.method ? ', ' + info.method : '') + ')', at, '추가 상품 결제: ' + what + ' · 아임웹 결제 완료 메일로 자동 확인');
+  if (revs) addHistory_(o.orderNo, '', '추가 수정 ' + revs + '회가 더해졌습니다. 주문 페이지의 수정 요청 칸에 고칠 부분을 적어 주세요.', 'system');
+  else addHistory_(o.orderNo, '', '추가 상품이 결제되었습니다: ' + what, 'system');
+  var fresh = findOrder_(o.orderNo);
+  if (wasStarted && fresh && fresh.payStatus === 'paid') mailCustomer_(fresh, 'paid', revs ? { revisions: revs } : { added: what });
+  log_('imweb', (info.no || '-') + ' → ' + o.orderNo + ' 추가 상품 ' + won(info.total));
+  return { r: 'added', orderNo: o.orderNo };
+}
+
+// 주문 금액 줄을 더한다. add: 주문 금액(받기로 한 금액)에 더할 금액
+function imwebAddLines_(o, lines, add) {
+  var data = orderData_(o);
+  var q = data.quote || {};
+  q.lines = (q.lines || []).concat(lines);
+  if (add) {
+    q.total = (Number(q.total) || Number(o.amount) || 0) + add;
+    o.amount = (Number(o.amount) || 0) + add;
+  }
+  data.quote = q;
+  setOrderData_(o, data);
+  saveOrder_(o);
+}
+
+// 자동으로 연결하지 못한 아임웹 결제: 아무것도 바꾸지 않고 운영자에게 한 통
+function imwebUnmatched_(info, why, cands) {
+  cands = cands || [];
+  var rows = [['결제 금액', '<b>' + won(info.total) + '</b>'], ['결제 상품', info.items.map(function (i) { return escHtml_(i.name) + (i.qty > 1 ? ' ×' + i.qty : ''); }).join('<br>')],
+    ['고객명', escHtml_(info.name || '-')], ['아임웹 주문번호', escHtml_(info.no || '-')], ['주문일자', info.orderedAt ? escHtml_(Utilities.formatDate(info.orderedAt, TZ, 'yyyy-MM-dd HH:mm')) : '-'], ['결제 수단', escHtml_(info.method || '-')]];
+  if (cands.length) rows.push(['살펴볼 주문', cands.slice(0, 5).map(function (o) { return escHtml_(o.orderNo + ' · ' + (o.name || '') + ' · ' + String(o.productName || '').slice(0, 30)); }).join('<br>')]);
+  var html = mailLayout_('아임웹 결제, 주문 연결 확인 필요', '<p>' + escHtml_(why) + '</p><p>아임웹 주문 내역과 관리자 화면을 확인한 뒤, 맞는 주문에서 결제 확인을 눌러 주세요. 확인하면 고객 안내 메일은 평소처럼 나가요.</p>', {
+    card: rows,
+    button: cands.length === 1 ? { label: '관리자 화면에서 보기', url: adminLink_(cands[0]) } : { label: '관리자 화면 열기', url: siteUrl_() + '/admin/' },
+  });
+  try { sendMail_(operatorEmails_().join(','), '[논문AI] 아임웹 결제 확인 필요 · ' + won(info.total) + ' · ' + (info.name || '결제자'), html, true, ''); } catch (e) { log_('imweb_notify', e.message); }
+  pushNtfy_('논문AI 아임웹 결제 확인 필요', won(info.total) + ' · ' + (info.name || '') + ' · 주문 연결 확인 필요', cands.length === 1 ? adminLink_(cands[0]) : siteUrl_() + '/admin/');
+  log_('imweb', (info.no || '-') + ' 연결 못 함 ' + won(info.total));
+  imwebMarkSeen_(info.no);
+  return { r: 'unmatched' };
+}
+
+// 편집기에서 실행: 지난 며칠의 아임웹 결제 완료 메일을 다시 읽어 아직 처리하지 않은 결제를 확인한다(이미 처리한 번호는 건너뜀)
+function imwebBackfill(days) {
+  days = Math.max(1, Math.min(60, Number(days) || 7));
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) return { busy: true };
+  try {
+    var ctx = mailInContext_();
+    var ids = {}, msgs = [];
+    var collect = function (q) {
+      GmailApp.search(q, 0, 300).forEach(function (t) {
+        t.getMessages().forEach(function (m) {
+          var id = m.getId();
+          if (ids[id]) return;
+          ids[id] = true;
+          if (IMWEB_PAID_RE.test(String(m.getSubject() || ''))) msgs.push(m);
+        });
+      });
+    };
+    collect('subject:결제가 newer_than:' + days + 'd');
+    if (!msgs.length) collect('newer_than:' + days + 'd');
+    msgs.sort(function (a, b) { return a.getDate().getTime() - b.getDate().getTime(); });
+    var res = { checked: 0, paid: 0, added: 0, unmatched: 0, dup: 0, skip: 0 };
+    msgs.forEach(function (m) {
+      var from = emailsIn_(m.getFrom())[0] || '';
+      if (!ctx.ops[from] && !IMWEB_FROM_RE.test(from)) return;
+      res.checked++;
+      try { var r = imwebPaidMail_(m, ctx); res[r] = (res[r] || 0) + 1; } catch (e) { log_('imweb_error', String(e.message || e).slice(0, 300)); }
+    });
+    log_('imweb', '지난 ' + days + '일 다시 읽기 ' + JSON.stringify(res));
+    return res;
+  } finally { lock.releaseLock(); }
 }
 
 

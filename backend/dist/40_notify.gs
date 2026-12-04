@@ -106,6 +106,35 @@ function orderCard_(o, extraRows) {
   return rows;
 }
 
+// 아임웹 상품 결제 주소: 가격표의 결제 링크 → 설정 skkcProducts(상품 코드별 링크). 없으면 ''
+function productUrl_(code) {
+  var it = findItem(catalog_(), code);
+  if (it && it.payUrl && /^https?:\/\//.test(it.payUrl)) return it.payUrl;
+  try {
+    var m = JSON.parse(setting_('skkcProducts') || '{}');
+    if (m && /^https?:\/\//.test(String(m[code] || ''))) return String(m[code]);
+  } catch (e) { }
+  return '';
+}
+
+// 전달 메일의 수정 안내(2026-12-04): 남은 무상 수정, 수정 요청 기한, 추가 수정 결제 버튼(결제하면 46_imweb이 이 주문에 자동으로 더함)
+function revisionBlock_(o) {
+  var allowed = revisionAllowance_(o);
+  var left = Math.max(0, allowed - (o.revisionsUsed || 0));
+  var until = new Date((toDate_(o.deliveredAt) || now_()).getTime() + settingNum_('revisionDays', 30) * 86400000);
+  var it = findItem(catalog_(), 'A-REVISION');
+  var url = productUrl_('A-REVISION');
+  var head = left ? '무상 수정이 <b>' + left + '회</b> 남아 있어요.' : allowed ? '포함된 무상 수정을 모두 쓰셨어요.' : '이 주문에는 무상 수정이 포함되어 있지 않아요.';
+  var how = '수정 요청은 <b>' + korDate_(until) + '</b>까지 주문 페이지의 수정 요청 칸에 고칠 부분을 한 번에 모아 적어 주세요. 저희 쪽 오류나 누락은 횟수와 관계없이 무상으로 고쳐 드려요.';
+  var more = it && it.price ? '수정이 더 필요하면 추가 수정 1회를 <b>' + won(it.price) + '</b>에 결제하실 수 있어요. 결제하시면 이 주문에 자동으로 더해지고 바로 수정 요청을 남기실 수 있어요.' : '';
+  return '<div style="margin:18px 0;padding:16px 18px;border-radius:12px;background:#F4F6FE;border:1px solid #DCE3FB">' +
+    '<p style="margin:0 0 6px;font-size:13px;font-weight:800;color:#2346E8">수정 요청 안내</p>' +
+    '<p style="margin:0;font-size:15px;line-height:1.7;color:#0F1B3D">' + head + ' ' + how + '</p>' +
+    (more ? '<p style="margin:10px 0 0;font-size:14px;line-height:1.7;color:#2B3446">' + more + '</p>' : '') +
+    (more && url ? '<p style="margin:12px 0 0"><a href="' + escHtml_(url) + '" style="display:inline-block;padding:10px 16px;border-radius:10px;background:#FFFFFF;border:1px solid #2346E8;color:#2346E8;font-weight:700;font-size:14px;text-decoration:none">추가 수정 결제하기(' + won(it.price) + ')</a></p>' : '') +
+    '</div>';
+}
+
 // 고객 안내 메일: 더 알려 줄 내용은 답장으로(답장은 설정의 replyTo, 운영 메일로 간다)
 var REPLY_INVITE = '<p style="color:#4A5468;font-size:14px">학교 양식, 교수님 의견처럼 더 알려 주실 내용이 생기면 이 메일에 답장해 주세요. 주문 확인 화면의 메시지로 보내셔도 됩니다. 처음 주문서에 이어 붙여 담당자가 한 번에 확인합니다.</p>';
 
@@ -155,8 +184,19 @@ function mailCustomer_(o, kind, extra) {
     case 'paid':
       subject = '[논문AI] 결제가 확인되었습니다 (' + o.orderNo + ')';
       title = '결제가 확인되었습니다';
-      body = '<p>' + name + '님, 결제가 정상적으로 확인되었습니다. 작업은 순서대로 진행되고 있습니다.</p>';
-      card = orderCard_(o, [['결제 금액', won(o.paidAmount)]]);
+      if (extra.revisions) {
+        // 추가 수정을 따로 결제한 경우(2026-12-04): 수정 요청을 남기는 곳을 바로 안내
+        var revLeft = Math.max(0, revisionAllowance_(o) - (o.revisionsUsed || 0));
+        body = '<p>' + name + '님, 추가 수정 ' + extra.revisions + '회 결제가 확인되었어요. 주문 페이지의 결과물 아래 <b>수정 요청</b> 칸에 고칠 부분을 한 번에 모아 적어 주시면, 반영해서 다시 보내 드려요.</p>';
+        card = orderCard_(o, [['추가 수정', extra.revisions + '회'], ['남은 수정', revLeft + '회'], ['결제 금액', won(o.paidAmount)]]);
+        button = { label: '수정 요청 남기기', url: link };
+      } else if (extra.added) {
+        body = '<p>' + name + '님, 추가로 결제하신 ' + escHtml_(extra.added) + ' 결제가 확인되었어요. 주문에 함께 반영해서 진행할게요.</p>';
+        card = orderCard_(o, [['추가 상품', escHtml_(extra.added)], ['결제 금액', won(o.paidAmount)]]);
+      } else {
+        body = '<p>' + name + '님, 결제가 정상적으로 확인되었습니다. 작업은 순서대로 진행되고 있습니다.</p>';
+        card = orderCard_(o, [['결제 금액', won(o.paidAmount)]]);
+      }
       break;
     case 'materials':
       subject = '[논문AI] 자료 보완을 부탁드립니다 (' + o.orderNo + ')';
@@ -180,12 +220,15 @@ function mailCustomer_(o, kind, extra) {
       subject = '[논문AI] ' + what + '이 전달되었습니다 (' + o.orderNo + ')';
       title = what + '이 전달되었습니다';
       var note = extra.message ? '<div style="margin:14px 0;padding:14px 16px;background:#F8F9FC;border-radius:10px;border:1px solid #E3E7F0">' + escHtml_(extra.message).replace(/\n/g, '<br>') + '</div>' : '';
-      var tail = '<p>내용을 확인하시고 수정이 필요하면 주문 페이지에서 바로 요청해 주세요.</p><p style="color:#6B7487;font-size:13px">보안을 위해 파일은 전달일부터 ' + days + '일 동안 보관된 뒤 자동 삭제됩니다.</p>';
+      // 남은 무상 수정, 수정 요청 기한, 추가 수정 결제 링크(2026-12-04 운영자 요청 '메일 본문도 알아서 잘 적고 추가 수정 결제 링크도')
+      var tail = revisionBlock_(o) + '<p style="color:#6B7487;font-size:13px">보안을 위해 파일은 전달일부터 ' + days + '일 동안 보관된 뒤 자동 삭제됩니다.</p>';
       body = '<p>' + name + '님, 요청하신 ' + what + '을 주문 페이지에 올려 두었습니다. 아래 버튼을 눌러 내려받아 주세요.</p>' + note + tail;
       if (att && att.blobs && att.blobs.length) {
         attached = '<p>' + name + '님, 요청하신 ' + what + '을 이 메일에 첨부해 보내 드립니다. 주문 페이지에서도 언제든 다시 내려받으실 수 있습니다.</p>' + note + tail;
       }
-      card = orderCard_(o, [['전달일', korDate_(now_())]].concat(att && att.names && att.names.length ? [['파일', att.names.map(escHtml_).join('<br>')]] : []));
+      // 첨부하지 않고 보내도(용량 초과, 첨부 끔) 어떤 파일을 보냈는지 적는다
+      var sentNames = att && att.names && att.names.length ? att.names : filesFor_(o.orderNo).filter(function (f) { return f.kind === 'result'; }).map(function (f) { return f.name; });
+      card = orderCard_(o, [['전달일', korDate_(now_())]].concat(sentNames.length ? [['파일 ' + sentNames.length + '개', sentNames.slice(0, 12).map(escHtml_).join('<br>')]] : []));
       button = { label: '결과물 내려받기', url: link };
       break;
     case 'extra':
@@ -318,7 +361,7 @@ function orderDetailHtml_(o, opts) {
     put(job, '데이터 정보', t.dataInfo, 1000);
   }
   var req = [];
-  put(req, '요청 사항', c.request || '(따로 적은 요청 사항 없음)', 3200);
+  put(req, '요청 사항', c.request || '(따로 적은 요청 사항 없음)', 8200);
   put(req, '희망 마감일', c.due);
   if (p.task === 'edit') put(req, '첨삭 범위', p.editScope, 300);
   if (p.task === 'feedback') put(req, '교수님 피드백', p.feedbackText, 3000);

@@ -9,7 +9,9 @@ import { includesFor, editLevelOf, editLevelOfCode } from '../core/pricing.js';
 import { EXTRA_WORK } from '../app/edit-scope.js';
 import { statExtras } from '../app/stat-extras.js';
 
-const TASK = { full: '전체 구성·초고 완성', edit: '논문 첨삭·교정', feedback: '교수님 피드백 반영', proposal: '연구계획서 작성' };
+const TASK = { full: '전체 구성·초고 완성', edit: '논문 첨삭·교정', feedback: '교수님 피드백 반영', proposal: '연구계획서 작성', write: '논문 작성(간편 신청)', fix: '수정·첨삭(간편 신청)', ppt: '발표 PPT 제작(간편 신청)', custom: '무엇이든 요청(간편 신청, 금액 안내 후 결제)' };
+// 간편 신청서(2026-12-04): 논문 종류·양식·주제를 고르지 않고 요청사항에 적는다
+const EASY = ['write', 'fix', 'ppt', 'custom'];
 const SURVEY_MODE = { full: '설문지 작성부터 설문 결과·통계 해석까지(작성·제작·조사·결과 정리·분석)', new: '설문지 작성', edit: '설문지 점검·수정', feedback: '설문지 피드백 반영(수정표, 파란색 표시)', analyze: '설문 응답 통계 분석·해석' };
 const TARGET = { auto: '추천 필요', student: '대학생', worker: '직장인', teacher: '교사', parent: '학부모', adult: '성인' };
 const OUTPUT = { table: '논문 맞춤 통계분석 기본형(분석·APA 통계표·핵심 해석)', interp: '논문 맞춤 통계분석 표준형(가설별 분석 설계·통계표·표별 해석)', chapter: '통계분석과 연구결과(4장) 본문 작성', revise: '통계 재분석·피드백 반영(수정표, 파란색 표시)' };
@@ -219,7 +221,9 @@ function gapsBlock(o) {
   const p = i.paper || {};
   const eta = o.etaLabel || korDate(o.eta);
   const rows = [];
-  if (o.service === 'paper') {
+  if (o.service === 'paper' && EASY.includes(p.task)) {
+    rows.push('- 논문 종류·학교·양식: 고객 요청사항에 적힌 것을 먼저 따르고, 적혀 있지 않으면 일반 학위논문 형식(APA 7판)으로 씁니다. 꼭 필요한데 빠진 것은 착수 전에 고객에게 한 번에 묻습니다.');
+  } else if (o.service === 'paper') {
     const formatFile = p.hasFormat === 'yes' || ((o.files && o.files.customer) || []).some((f) => f.slot === 'format');
     if (!c.school && !c.dept) rows.push(`- 학교·학과${formatFile ? '' : '와 양식 파일'}: 안 알려 줌 → 일반 학위논문 형식(APA 7판)으로 쓰고, 학교 양식을 받으면 그때 맞춥니다.`);
     else if (!formatFile) rows.push(`- 양식 파일: 없음 → ${[c.school, c.dept].filter(Boolean).join(' ')} 양식을 받기 전까지 일반 학위논문 형식(APA 7판)으로 씁니다.`);
@@ -280,6 +284,15 @@ function paperBrief(o) {
   const i = o.input || {};
   const p = i.paper || {};
   const out = [];
+  if (EASY.includes(p.task)) {
+    out.push(block('작업', [
+      line('요청 작업', TASK[p.task]),
+      line('분량', p.task === 'write' ? (p.pages ? `${p.pages} Page(고객이 고름, 금액은 분량과 관계없이 같음)` : '고객이 정하지 않음 → 요청사항에 맞게') : ''),
+      line('받고 싶은 날', (i.common || {}).due),
+      '- 논문 종류, 주제, 학교 양식, 교수님 요청은 위 고객 요청사항(원문)과 이어서 들어온 요청을 그대로 따릅니다.',
+    ]));
+    return out;
+  }
   const type = PAPER_TYPES.find((t) => t.id === p.typeId);
   out.push(block('작업', [
     line('논문 유형', type ? type.label : p.typeId),

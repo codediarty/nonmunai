@@ -343,8 +343,11 @@ function api_adminUpdateStatus(req) {
   if (req.eta) { var d = toDate_(req.eta + 'T18:00:00+09:00'); if (d) o.eta = d; }
   // 결과물을 메일·메신저로 따로 보낸 주문(2026-12-01): 보낸 날을 적어 전달 완료로만 표시하고 고객 메일은 보내지 않을 수 있다
   if (status === 'delivered' && (!o.deliveredAt || req.date)) o.deliveredAt = payDate_(req.date) || o.deliveredAt || now_();
+  // 작업 완료(2026-12-04 운영자 요청 '작업완료 버튼도 없네'): 결과물을 따로 보낸 주문도 끝낼 수 있게. 전달한 날이 없으면 오늘을 전달일로(수정 요청 기간 계산)
+  if (status === 'completed' && !o.deliveredAt) o.deliveredAt = payDate_(req.date) || now_();
   saveOrder_(o);
   addHistory_(o.orderNo, status, msg || defaultStatusMessage_(status, o), 'admin', str_(req.internal, 1500));
+  if (status === 'completed') markMessagesDone_(o.orderNo);
   if (status === 'delivered') {
     markMessagesDone_(o.orderNo);
     if (req.notify !== false) {

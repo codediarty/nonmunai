@@ -1,6 +1,8 @@
-// 논문 완성 가격 카드(소논문 15 Page·학사 30 Page·석사 80 Page·박사 130 Page): 홈과 가격 안내에서 함께 씀
-// 운영자가 가격표를 바꾸면 카드의 행사 가격·정가·할인 표시(할인율)와 문장 속 대표 금액을 다시 계산한다
-import { computeQuote, DEFAULT_CATALOG, listPriceFor, offText } from '../core/pricing.js';
+// 가격 카드와 문장 속 대표 금액: 홈과 가격 안내에서 함께 씀
+// 운영자가 가격표를 바꾸면 화면의 금액을 서버 가격표로 다시 채운다.
+// 2026-12-04 단일가부터: 맡길 일 카드·문장의 금액(<b data-code="P-WRITE">)은 그 상품 가격, 논문 종류·분량별 대표 금액(<span data-q="master:80">)과
+// 예전 논문 종류 카드(.tier)는 종류·분량과 관계없이 논문 작성(P-WRITE) 가격으로 보여 준다
+import { DISPLAY_CATALOG } from '../core/pricing.js';
 import { $, $$ } from '../ui/dom.js';
 
 export function initTiers({ onCatalog } = {}) {
@@ -9,27 +11,20 @@ export function initTiers({ onCatalog } = {}) {
     if (!A.apiReady()) return;
     const c = await A.loadConfig();
     if (!c || c.offline || !c.catalog) return;
-    const catalog = c.catalog || DEFAULT_CATALOG;
-    const quote = (typeId, pages) => computeQuote(catalog, { service: 'paper', paper: { typeId, task: 'full', pages } });
+    const catalog = c.catalog || DISPLAY_CATALOG;
     if (onCatalog) onCatalog(catalog);
-    for (const card of $$('.tier[data-tier]')) {
-      const q = quote(card.dataset.tier, Number(card.dataset.pages));
-      if (!q.total) continue;
-      const t = $('[data-tier-total]', card); if (t) t.textContent = wonNum(q.total);
-      const code = q.lines[0] ? q.lines[0].code : '';
-      const list = listPriceFor(code, q.total);
-      const was = $('.tier-was', card);
-      if (was) {
-        was.hidden = !list;
-        const l = $('[data-tier-list]', card); if (l) l.textContent = list ? `${wonNum(list)}원` : '';
-        const o = $('[data-tier-off]', card); if (o) o.textContent = list ? offText(list, q.total, { short: true }) : '';
-      }
+    // 서버 가격표에 아직 없는 새 상품은 기본 가격 그대로 둔다
+    const live = (code) => (catalog.items || []).find((i) => i.code === code && i.active !== false && Number(i.price) > 0);
+    for (const el of $$('[data-code]')) {
+      const it = live(el.dataset.code);
+      if (it) el.textContent = wonNum(it.price);
     }
-    // 문장 속 대표 금액: <span data-q="master:80">
-    for (const el of $$('[data-q]')) {
-      const [t, pg] = el.dataset.q.split(':');
-      const q = quote(t, Number(pg));
-      if (q.total) el.textContent = wonNum(q.total);
+    const write = live('P-WRITE');
+    if (!write) return;
+    for (const el of $$('[data-q]')) el.textContent = wonNum(write.price);
+    for (const card of $$('.tier[data-tier]')) {
+      const t = $('[data-tier-total]', card); if (t) t.textContent = wonNum(write.price);
+      const was = $('.tier-was', card); if (was) was.hidden = true;
     }
   }).catch(() => { /* 기본 가격 그대로 */ });
 }

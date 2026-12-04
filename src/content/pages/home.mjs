@@ -1,20 +1,15 @@
-import { faqBlock, ctaBand, price, item, pageTiers, verifiedBadge, verifiedCard, LINEUP, lineupFrom } from '../../templates/parts.mjs';
+import { faqBlock, ctaBand, price, item, easyCards, verifiedBadge, verifiedCard } from '../../templates/parts.mjs';
 import { esc } from '../../templates/layout.mjs';
-import { computeQuote, DEFAULT_CATALOG, won, listPriceFor, offText, PROMO_NAME, PROMO_SHORT } from '../../js/core/pricing.js';
+import { computeQuote, DISPLAY_CATALOG, won, displayListFor, offText, PROMO_NAME, PROMO_SHORT } from '../../js/core/pricing.js';
 import { readPrompt, TYPE_LABEL, DEMO_PROMPT, DEMO_TITLE } from '../../js/core/preview.js';
 import { HOME_FAQ as FAQ_TOP, ALL_FAQ } from '../faq.mjs';
-// 따로 맡기기 상품의 시작 가격(가격 안내 페이지의 상품 묶음과 같은 값)
-const FROM = (key) => won(lineupFrom(LINEUP.find((l) => l.key === key)));
 
 // 대표 가격: 가격표(pricing.js)로 계산해 늘 같은 값을 쓴다
-const quote = (typeId, pages) => computeQuote(DEFAULT_CATALOG, { service: 'paper', paper: { typeId, task: 'full', pages } });
-const Q15 = quote('short', 15);
-const Q30 = quote('bachelor', 30);
-const Q20 = quote('journal', 20);
+const quote = (typeId, pages) => computeQuote(DISPLAY_CATALOG, { service: 'paper', paper: { typeId, task: 'full', pages } });
 const Q80 = quote('master', 80);
-const Q130 = quote('doctor', 130);
-const L80 = listPriceFor('P-MASTER-FULL', Q80.total);
-const L130 = listPriceFor('P-DOCTOR-FULL', Q130.total);
+const L80 = displayListFor('P-MASTER-FULL', Q80.total);
+// 받고 싶은 날의 가장 빠른 날(논문 작성 작업일, 영업일)
+const DW = (item('P-WRITE') || {}).days || 3;
 
 export const HOME_FAQ = FAQ_TOP;
 // 예전 이름으로 가져가는 곳을 위해 남겨 둔다(자주 묻는 질문 페이지는 faq.mjs를 직접 쓴다)
@@ -169,9 +164,9 @@ export default function home({ T, guides }) {
 <div class="wrap hx-in">
 <div class="hx-copy">
 <h1 class="hx-h1" id="hx-h"><span class="eyebrow">논문AI · AI 논문 작성, 전공 박사 최종 검수</span><span class="h-display hx-h">관심 주제 한 줄로<br>논문을 완성합니다</span></h1>
-<p class="lead hx-lead">주제만 적고 논문 종류를 고르면 끝이에요. 논문AI가 실존 참고문헌으로 본문을 쓰고, 같은 전공 분야 박사가 최종 검수한 완성본을 메일로 보내 드려요.</p>
-<p class="hx-deal"><span class="hx-deal-k">석사학위논문 80 Page</span><span class="hx-deal-v">${wasPrice(L80, Q80.total)}<b class="num">${won(Q80.total)}</b></span><small>${PROMO_SHORT}</small></p>
-<div class="hx-cta"><a class="btn btn-primary btn-lg" href="${go}">논문 의뢰하기</a><a class="hx-cta-sub" href="#pricing">논문 종류별 가격 보기</a></div>
+<p class="lead hx-lead">요청사항만 편하게 적으면 끝이에요. 논문AI가 실존 참고문헌으로 본문을 쓰고, 같은 전공 분야 박사가 최종 검수한 완성본을 메일로 보내 드려요.</p>
+<p class="hx-deal"><span class="hx-deal-k">논문 작성 · 종류·분량 관계없이</span><span class="hx-deal-v"><b class="num">${price('P-WRITE')}</b></span><small>수정·첨삭 ${price('P-FIX')}</small></p>
+<div class="hx-cta"><a class="btn btn-primary btn-lg" href="${go}">논문 의뢰하기</a><a class="hx-cta-sub" href="#pricing">가격 보기</a></div>
 <ul class="hx-proof2"><li>${T.icon('book-check')}참고문헌 100% 실존 검증</li><li>${T.icon('user-check')}전공 분야 박사 최종 검수</li><li>${T.icon('shield-check')}철저한 보안 관리 · 회원가입 없이 주문</li></ul>
 <p class="hx-trust">${T.icon('building-2')}<span>운영 <b>성균관컨설팅</b> · 성균관대학교 RISE사업 지원 기업</span></p>
 </div>
@@ -181,8 +176,8 @@ export default function home({ T, guides }) {
 
 <section class="sec" id="pricing" aria-labelledby="tier-h">
 <div class="wrap">
-<div class="sec-head is-center"><p class="eyebrow eyebrow-sale">${PROMO_NAME}</p><h2 class="h-2" id="tier-h">논문 종류만 고르면 바로 시작해요</h2><p>고르신 종류로 주문서가 바로 열려요. 석사학위논문 80 Page는 정가 ${won(L80)}에서 <span class="num" data-q="master:80">${won(Q80.total).replace('원', '')}</span>원, 박사학위논문 130 Page는 <span class="num" data-q="doctor:130">${won(Q130.total).replace('원', '')}</span>원이에요.</p></div>
-${pageTiers(T)}
+<div class="sec-head is-center"><h2 class="h-2" id="tier-h">가격은 두 가지예요</h2><p>논문은 한 편에, 그 밖의 일은 한 건에 가격이 정해져 있어요. 고르고 요청사항만 적으면 결제 화면이 바로 열려요.</p></div>
+${easyCards(T)}
 </div>
 </section>
 
@@ -190,9 +185,9 @@ ${pageTiers(T)}
 <div class="wrap">
 <div class="sec-head"><h2 class="h-2" id="how-h">주문은 1분, 나머지는 논문AI가 해요</h2><p>제목이나 목차, 연구 방법을 정해 오지 않으셔도 돼요. 회원가입도 필요 없어요.</p></div>
 <ol class="flow4 flow3">
-<li><span class="flow4-n">1</span><b>관심 주제 적기</b><p>"직장인 워라밸이랑 이직 관련해서"처럼 편하게 적고 논문 종류를 골라 주세요.</p></li>
+<li><span class="flow4-n">1</span><b>요청사항 적기</b><p>"직장인 워라밸이랑 이직 관련해서 석사논문, 학교 양식은 40자 25행"처럼 편하게 적고 받고 싶은 날을 골라 주세요.</p></li>
 <li><span class="flow4-n">2</span><b>바로 결제</b><p>결제 화면이 바로 열려요. 카드, 간편결제, 계좌이체로 결제하시면 바로 집필이 시작돼요.</p></li>
-<li><span class="flow4-n">3</span><b>검수 완료본 받기</b><p>AI가 쓰고 같은 전공 박사가 검수한 완성본을 메일로 보내 드려요. 석사학위논문은 영업일 ${Q80.days}일 이내예요.</p></li>
+<li><span class="flow4-n">3</span><b>검수 완료본 받기</b><p>AI가 쓰고 같은 전공 박사가 검수한 완성본을 고르신 날까지 메일로 보내 드려요.</p></li>
 </ol>
 </div>
 </section>
@@ -213,15 +208,15 @@ ${pageTiers(T)}
 <div class="sec-head"><h2 class="h-2" id="svc-h">필요한 것만 따로 맡길 수도 있어요</h2><p>이미 쓴 원고가 있거나 한 단계만 막혔다면 그 부분만 맡기세요. 어디서부터 맡길지 모르겠다면 <a href="${T.u('/consulting/')}">논문 컨설팅</a>으로 막힌 단계부터 정리해 드려요.</p></div>
 <div class="svc2">
 ${[
-    ['file-pen-line', '논문 첨삭·교정', '맞춤법과 문장을 다듬고, 더 손볼 곳은 금액을 먼저 알려 드려요.', `${FROM('edit')}부터`, '/thesis-editing/'],
-    ['message-square-text', '교수님 피드백 반영', '피드백 항목 수와 관계없이 한 번에 반영하고 수정표까지 드려요.', `${FROM('feedback')}부터`, '/professor-feedback/'],
-    ['clipboard-list', '연구계획서 작성', '연구 목적, 이론, 방법, 참고문헌까지 심사용으로 써 드려요.', `${FROM('proposal')}부터`, '/research-proposal/'],
-    ['list-checks', '설문조사 원스톱', '설문지 작성부터 설문 진행, 결과 정리와 통계 해석까지 맡겨요.', price('S-FULL'), '/survey/'],
-    ['chart-column', '논문 통계분석', 'SPSS 분석과 APA 통계표, 결과 해석까지 드려요.', `${FROM('stats')}부터`, '/statistics/'],
+    ['file-pen-line', '논문 첨삭·교정', '맞춤법과 문장을 다듬고, 더 손볼 곳은 금액을 먼저 알려 드려요.', `수정·첨삭 ${price('P-FIX')}`, '/thesis-editing/'],
+    ['message-square-text', '교수님 피드백 반영', '피드백 항목 수와 관계없이 한 번에 반영하고 수정표까지 드려요.', `수정·첨삭 ${price('P-FIX')}`, '/professor-feedback/'],
+    ['clipboard-list', '연구계획서 작성', '연구 목적, 이론, 방법, 참고문헌까지 심사용으로 써 드려요.', `무엇이든 요청 ${price('P-CUSTOM')}`, '/research-proposal/'],
+    ['list-checks', '설문조사', '설문지 작성부터 설문 진행, 결과 정리와 통계 해석까지 맡겨요.', `무엇이든 요청 ${price('P-CUSTOM')}`, '/survey/'],
+    ['chart-column', '논문 통계분석', 'SPSS 분석과 APA 통계표, 결과 해석까지 드려요.', `무엇이든 요청 ${price('P-CUSTOM')}`, '/statistics/'],
     ['compass', '논문 컨설팅', '주제 선정부터 심사 준비까지 막힌 단계를 함께 정리해요.', '필요한 단계만 선택', '/consulting/'],
   ].map(([ic, t, d, p, h]) => `<a class="svc2-item" href="${T.u(h)}"><span class="svc2-ic">${T.icon(ic)}</span><b>${esc(t)}</b><span class="svc2-d">${esc(d)}</span><span class="svc2-p">${esc(p)}</span></a>`).join('')}
 </div>
-<div class="svc svc-quick"><span class="svc-quick-t">바로 신청하기</span><a class="btn btn-dark" href="${T.u('/paper/new/')}">논문 의뢰하기</a><a class="btn btn-ghost" href="${T.u('/survey/new/')}">설문조사 의뢰하기</a><a class="btn btn-ghost" href="${T.u('/statistics/new/')}">통계분석 의뢰하기</a></div>
+<div class="svc svc-quick"><span class="svc-quick-t">바로 신청하기</span><a class="btn btn-dark" href="${T.u('/paper/new/')}">논문 의뢰하기</a><a class="btn btn-ghost" href="${T.u('/paper/new/')}?task=survey">설문조사 의뢰하기</a><a class="btn btn-ghost" href="${T.u('/paper/new/')}?task=stats">통계분석 의뢰하기</a></div>
 </div>
 </section>
 
@@ -241,7 +236,7 @@ ${ctaBand(T, { title: '관심 주제 한 줄이면 시작돼요', text: '주제�
     kind: 'home',
     title: '논문AI | AI 논문 작성, 전공 박사가 검수하는 석사논문·박사논문',
     h1: '논문AI',
-    description: `논문AI는 관심 주제 한 줄로 석사·박사논문을 완성하는 AI 논문 작성 서비스예요. AI가 실존 참고문헌으로 집필하고 같은 전공 분야 박사가 최종 검수까지 마친 뒤 보내 드려요. 석사 80 Page ${won(Q80.total)}(정가 ${won(L80)}), 박사 130 Page ${won(Q130.total)}, 학사 ${won(Q30.total)}, 소논문 ${won(Q15.total)}.`,
+    description: `논문AI는 관심 주제 한 줄로 석사·박사논문을 완성하는 AI 논문 작성 서비스예요. AI가 실존 참고문헌으로 집필하고 같은 전공 분야 박사가 최종 검수까지 마친 뒤 보내 드려요. 논문 작성은 종류·분량과 관계없이 ${price('P-WRITE')}, 수정·첨삭과 PPT 제작은 ${price('P-FIX')}이에요.`,
     keywords: ['논문AI', '논문 AI', 'AI 논문', 'AI 논문 작성', '논문 작성 AI', '논문 써주는 AI', '논문 자동작성', '논문 작성', '논문 작성 사이트', '석사논문', '석사논문 작성', '석사논문 비용', '박사논문 작성', '학위논문 작성', '학술지 논문 작성', '졸업논문 작성', '소논문 작성', '논문 작성 비용', '논문 박사 검수', '논문 참고문헌', '논문 첨삭', '논문 통계분석', '논문 컨설팅'],
     ogImage: '/assets/img/og/home.png',
     faq: HOME_FAQ,
@@ -249,20 +244,17 @@ ${ctaBand(T, { title: '관심 주제 한 줄이면 시작돼요', text: '주제�
     scripts: ['home'],
     priority: '1.0',
     changefreq: 'weekly',
-    geo: `논문AI는 관심 주제 한 줄(전공·주제)로 논문을 완성하는 AI 논문 작성 서비스이다. 주문은 관심 주제를 적고 논문 종류(소논문, 학사 졸업논문, 학술지 투고논문, 석사학위논문, 박사학위논문)를 고른 뒤 결제하면 끝나며 회원가입이 필요 없다. 결제가 확인되면 AI가 실존 문헌으로 본문을 집필하고, 주문 논문과 같은 전공 분야의 박사가 연구 설계와 논리, 참고문헌, 통계 수치, 형식을 최종 검수한 뒤 완성본을 메일로 보낸다. 참고문헌은 DOI·KCI·RISS 원문 기록과 대조한 실존 문헌만 쓰고 본문 인용과 참고문헌 목록을 1:1로 연결한다. 일반 AI 채팅과 달리 가짜 참고문헌을 쓰지 않고, 15 Page부터 130 Page까지 장별로 논문 한 편을 끝까지 완성한다. 가격(${PROMO_NAME})은 석사학위논문 80 Page ${won(Q80.total)}(정가 ${won(L80)}), 박사학위논문 130 Page ${won(Q130.total)}(정가 ${won(L130)}), 학술지 투고논문 20 Page ${won(Q20.total)}, 학사 졸업논문 30 Page ${won(Q30.total)}, 소논문 15 Page ${won(Q15.total)}이다. 박사 검수를 포함한 전달은 석사 영업일 ${Q80.days}일, 박사 ${Q130.days}일 이내이다. 논문 첨삭·교정(석사 30 Page ${price('P-MASTER-EDIT')}), 교수님 피드백 반영(${price('P-MASTER-FB')}), 연구계획서(${price('P-MASTER-PROP')}), 설문조사 원스톱(${price('S-FULL')}), 논문 통계분석(${price('T-BASIC')}부터), 논문 컨설팅도 주문할 수 있다. 결제와 영수증은 운영사 성균관컨설팅 이름으로 처리된다.`,
+    geo: `논문AI는 관심 주제 한 줄(전공·주제)로 논문을 완성하는 AI 논문 작성 서비스이다. 주문은 맡길 일(논문 작성, 수정·첨삭, 발표 PPT 제작, 무엇이든 요청)을 고르고 요청사항을 자유롭게 적은 뒤 받고 싶은 날을 골라 결제하면 끝나며 회원가입이 필요 없다. 결제가 확인되면 AI가 실존 문헌으로 본문을 집필하고, 주문 논문과 같은 전공 분야의 박사가 연구 설계와 논리, 참고문헌, 통계 수치, 형식을 최종 검수한 뒤 완성본을 메일로 보낸다. 참고문헌은 DOI·KCI·RISS 원문 기록과 대조한 실존 문헌만 쓰고 본문 인용과 참고문헌 목록을 1:1로 연결한다. 일반 AI 채팅과 달리 가짜 참고문헌을 쓰지 않고, 15 Page부터 130 Page까지 장별로 논문 한 편을 끝까지 완성한다. 가격은 두 가지다. 논문 작성은 소논문, 학사 졸업논문, 학술지 투고논문, 석사학위논문, 박사학위논문 모두 종류와 분량(15~130 Page)에 관계없이 ${price('P-WRITE')}이다(${PROMO_NAME}, 석사학위논문 80 Page 정가 ${won(L80)}). 수정·첨삭(원고 첨삭, 교수님 피드백·심사 의견 반영)은 ${price('P-FIX')}, 발표 PPT 제작은 ${price('P-PPT')}, 무엇이든 요청(연구계획서 등 그 밖의 일 1건)은 ${price('P-CUSTOM')}이며, 결과물을 받은 뒤 추가 수정 1회는 ${price('A-REVISION')}이다. 받고 싶은 날은 고객이 신청서에서 직접 고르며 가장 빠르면 영업일 ${DW}일 뒤다. 설문조사와 논문 통계분석도 무엇이든 요청으로 한 건에 ${price('P-CUSTOM')}이며(응답자 모집처럼 일이 커지면 금액을 먼저 안내), 논문 컨설팅도 주문할 수 있다. 결제와 영수증은 운영사 성균관컨설팅 이름으로 처리된다.`,
     schema: [{
       '@context': 'https://schema.org', '@type': 'Service', name: '논문AI 논문 완성', serviceType: 'AI 논문 작성, 논문 첨삭, 설문조사, 통계분석', provider: { '@id': T.abs('/#organization') }, areaServed: { '@type': 'Country', name: 'KR' },
       description: '관심 주제 한 줄로 논문을 완성하고 실존 참고문헌과 본문 인용을 연결하는 AI 논문 작성 서비스(AI 집필, 같은 전공 박사 최종 검수)',
       hasOfferCatalog: { '@type': 'OfferCatalog', name: '논문AI 서비스', itemListElement: [
-        { '@type': 'Offer', name: '소논문 15 Page 완성', price: Q15.total, priceCurrency: 'KRW', url: T.abs('/ai-thesis/') },
-        { '@type': 'Offer', name: '학사 졸업논문 30 Page 완성', price: Q30.total, priceCurrency: 'KRW', url: T.abs('/thesis-writing/') },
-        { '@type': 'Offer', name: '석사학위논문 80 Page 완성', price: Q80.total, priceCurrency: 'KRW', url: T.abs('/master-thesis/') },
-        { '@type': 'Offer', name: '박사학위논문 130 Page 완성', price: Q130.total, priceCurrency: 'KRW', url: T.abs('/dissertation/') },
-        { '@type': 'Offer', name: '학술지 투고논문 20 Page 완성', price: Q20.total, priceCurrency: 'KRW', url: T.abs('/journal-paper/') },
-        { '@type': 'Offer', name: '논문 첨삭·교정', price: item('P-MASTER-EDIT').price, priceCurrency: 'KRW', url: T.abs('/thesis-editing/') },
-        { '@type': 'Offer', name: '교수님 피드백 반영', price: item('P-MASTER-FB').price, priceCurrency: 'KRW', url: T.abs('/professor-feedback/') },
-        { '@type': 'Offer', name: '설문조사 원스톱(설문지 작성부터 설문 결과·통계 해석까지)', price: item('S-FULL').price, priceCurrency: 'KRW', url: T.abs('/survey/') },
-        { '@type': 'Offer', name: '논문 맞춤 통계분석 표준형', price: item('T-INTERP').price, priceCurrency: 'KRW', url: T.abs('/statistics/') },
+        { '@type': 'Offer', name: '논문 작성(소논문·학사·학술지·석사·박사, 종류와 분량에 관계없이 한 가격)', price: item('P-WRITE').price, priceCurrency: 'KRW', url: T.abs('/thesis-writing/') },
+        { '@type': 'Offer', name: '수정·첨삭(원고 첨삭, 교수님 피드백 반영)', price: item('P-FIX').price, priceCurrency: 'KRW', url: T.abs('/thesis-editing/') },
+        { '@type': 'Offer', name: '발표 PPT 제작', price: item('P-PPT').price, priceCurrency: 'KRW', url: T.abs('/pricing/') },
+        { '@type': 'Offer', name: '무엇이든 요청(연구계획서 등 1건)', price: item('P-CUSTOM').price, priceCurrency: 'KRW', url: T.abs('/research-proposal/') },
+        { '@type': 'Offer', name: '설문조사(설문지 작성·응답 분석 등 1건)', price: item('P-CUSTOM').price, priceCurrency: 'KRW', url: T.abs('/survey/') },
+        { '@type': 'Offer', name: '논문 통계분석(분석·통계표·해석 1건)', price: item('P-CUSTOM').price, priceCurrency: 'KRW', url: T.abs('/statistics/') },
       ] },
     }],
   }];

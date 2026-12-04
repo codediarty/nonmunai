@@ -528,8 +528,9 @@ t('긴 요청 사항: 맡겨 둔 전문을 주문에 붙이고(한 번 쓰면 �
   assert.ok(o2.input.common.request.endsWith('(요청 사항이 길어 앞부분만 전달됨)'), o2.input.common.request.slice(-40));
   const o3 = make({});
   assert.ok(o3.input.common.request.endsWith('(요청 사항이 길어 앞부분만 전달됨)'));
-  const k4 = x.ok('stashRequest', { text: 'ㄱ'.repeat(3500) }).key;
-  assert.equal(make({ requestKey: k4, requestCut: false }).input.common.request.length, 3000);
+  // 2026-12-04부터 요청 사항은 8,000자까지(간편 신청서에서 길게 적게)
+  const k4 = x.ok('stashRequest', { text: 'ㄱ'.repeat(9000) }).key;
+  assert.equal(make({ requestKey: k4, requestCut: false }).input.common.request.length, 8000);
 });
 
 t('운영자 알림 메일은 답장하면 고객에게 가고, 고객 메시지는 전문과 주문 정보를 함께 보냄', () => {
@@ -1307,4 +1308,288 @@ t('메일 머리 날짜와 인용 떼기: 네이버·Gmail·영문 형식', () =
   assert.equal(fb.subject, 'RE: 양식');
   assert.equal(new Date(fb.date).toISOString(), '2026-12-03T05:51:00.000Z');
   assert.equal(fb.body, '학교 양식입니다');
+});
+
+// ---------------------------------------------------------------- 아임웹 결제 완료 메일로 결제 자동 확인(46_imweb)
+const wonText = (n) => `${Number(n).toLocaleString('ko-KR')}원`;
+// 아임웹 운영자 알림 메일(결제 완료)의 본문 모양 그대로(값은 지어낸 것)
+const imwebMail = ({ no, name, at, items, total, method = '토스페이', labels }) => ({
+  from: '성균관컨설팅 | 카피클린 <contact@skkc.co.kr>', to: 'owner@skkc.test', labels,
+  subject: `[성균관컨설팅 | AI 작성률 낮추기 · 카피클린] [${no}] 주문에 대한 결제가 완료되었습니다.`,
+  date: Date.parse(`${at.replace(' ', 'T')}:00+09:00`) + 60000,
+  body: `성균관컨설팅 | 카피클린\n\n새로운 주문이 접수되었습니다.\n\n\t\n  \t\n주문 정보\n고객명\t${name}\n\n주문번호\t${no}\n\n주문일자\t${at}\n\t  \n\n  \t\n상품정보\n\n\t\n`
+    + items.map(([n, q]) => `${n}${q ? `\n수량\t${q}개` : ''}\n본 상품은 디지털상품입니다.\n주문/배송 조회에서 다운 받으실 수 있습니다.`).join('\n\n')
+    + `\n\n\t\n\n  \t\n결제정보\n\n주문금액\t${wonText(total)}\n\n배송비\t0원\n기본 배송비\t0원\n도서산간 배송비\t0원\n\n할인 (-)\t0원\n등급\t0원\n쿠폰\t0원\n포인트\t0원\n\n결제수단\t${method}\n\n결제\t${wonText(total)}\n\n총 결제금액\t${wonText(total)}\n\n\t  \n\n  \t\n주문 관리하기\n\n© 성균관컨설팅 | 카피클린`,
+});
+const SKY = { name: '박하늘', email: 'haneul@example.com', phone: '010-3333-4444' };
+const bachelorOrder = (x, contact = SKY, submit = true) => {
+  const input = { common: { fieldId: 'admin', fieldText: '행정학', title: '지역 행정 연구', keywords: [], method: 'auto', due: '', request: '' }, paper: { typeId: 'bachelor', task: 'full', pages: 30 }, addons: {} };
+  const q = computeQuote(DEFAULT_CATALOG, { service: 'paper', paper: input.paper, addons: input.addons });
+  const r = x.ok('createOrder', { service: 'paper', input, contact, pin: '2468', consents: CONSENTS, design: { title: input.common.title }, clientQuote: { total: q.total } });
+  const auth = { orderNo: r.orderNo, token: r.token };
+  if (submit) x.ok('submitOrder', auth);
+  return auth;
+};
+const logText = (x) => JSON.stringify(x.env.sheetValues(x.env.call('prop_', 'SPREADSHEET_ID'), '로그'));
+
+t('아임웹 결제 완료 메일: 고객명·금액이 맞는 결제는 자동으로 받음 확인(작업 시작 메일), 같은 메일은 한 번만, 다른 사업 결제는 아무것도 남기지 않음', () => {
+  const x = makeEnv({ now: '2026-12-04T10:00:00+09:00' });
+  const token = x.login();
+  const auth = bachelorOrder(x);
+  x.env.call('installMailIn');
+  x.env.clock.advance(3 * 60000);
+  x.env.gmail.receive(imwebMail({ no: '202612040000001', name: '박 하늘', at: '2026-12-04 10:02', items: [['[논문AI] 학사 졸업논문 30 Page 완성']], total: 59000 }));
+  x.env.gmail.receive(imwebMail({ no: '202612040000002', name: '최가람', at: '2026-12-04 10:02', items: [['[카피클린] AI 작성률 낮추기']], total: 19900 }));
+  const before = x.env.state.mails.length;
+  x.env.clock.advance(5 * 60000);
+  const res = x.env.call('mailInJob');
+  assert.equal(res.paid, 1, JSON.stringify(res));
+  const ao = x.ok('adminGetOrder', { adminToken: token, orderNo: auth.orderNo }).order;
+  assert.equal(ao.payStatus, 'paid');
+  assert.equal(ao.status, 'in_progress');
+  assert.equal(ao.paidAmount, 59000);
+  const p = ao.paymentsAll.find((v) => v.kind === 'main');
+  assert.equal(p.status, 'confirmed');
+  assert.equal(p.method, 'skkc');
+  assert.ok(p.memoAll.includes('아임웹 주문 202612040000001'), p.memoAll);
+  assert.equal(p.confirmedAt, '2026-12-04T10:02:00+09:00', '받은 때는 아임웹 주문일자');
+  const sent = x.env.state.mails.slice(before);
+  assert.ok(sent.some((m) => m.to === SKY.email && /결제가 확인되어 작업이 시작되었습니다/.test(m.subject)), sent.map((m) => m.subject).join(' / '));
+  const op = sent.find((m) => /결제 확인됨/.test(m.subject));
+  assert.ok(op && op.htmlBody.includes('아임웹 결제 완료 메일로 자동 확인'), '운영자 알림에 자동 확인 표시가 없음');
+  assert.ok(!/202612040000002|최가람|19,900/.test(logText(x) + JSON.stringify(sent.map((m) => m.subject))), '다른 사업 결제가 남음');
+  // 겹쳐 읽기·지난 메일 다시 읽기에도 한 번만
+  x.env.clock.advance(5 * 60000);
+  assert.equal(x.env.call('mailInJob').paid, 0);
+  const bf = x.env.call('imwebBackfill', 7);
+  assert.equal(bf.paid, 0, JSON.stringify(bf));
+  assert.equal(bf.dup, 1, JSON.stringify(bf));
+  assert.equal(x.ok('adminGetOrder', { adminToken: token, orderNo: auth.orderNo }).order.paymentsAll.length, 1);
+});
+
+t('아임웹 결제 완료 메일: 결제 완료 화면 알림으로 확인 필요가 된 결제는 결제자 이름이 달라도 금액이 하나로 맞으면 확인, 이미 작업 중이면 결제 확인 메일', () => {
+  const x = makeEnv({ now: '2026-12-04T11:00:00+09:00' });
+  const token = x.login();
+  const auth = bachelorOrder(x);
+  x.ok('claimPayment', { ...auth, method: 'skkc', payerName: '박부모' });
+  assert.equal(x.ok('getOrder', auth).order.status, 'in_progress');
+  x.env.call('installMailIn');
+  x.env.clock.advance(4 * 60000);
+  x.env.gmail.receive(imwebMail({ no: '202612040000011', name: '박부모', at: '2026-12-04 11:03', items: [['[논문AI] 학사 졸업논문 30 Page 완성']], total: 59000, method: '신용카드' }));
+  const before = x.env.state.mails.length;
+  x.env.clock.advance(5 * 60000);
+  assert.equal(x.env.call('mailInJob').paid, 1);
+  const ao = x.ok('adminGetOrder', { adminToken: token, orderNo: auth.orderNo }).order;
+  assert.equal(ao.payStatus, 'paid');
+  assert.ok(ao.paymentsAll[0].memoAll.includes('결제자 박부모'));
+  const sent = x.env.state.mails.slice(before);
+  assert.ok(sent.some((m) => m.to === SKY.email && /\[논문AI\] 결제가 확인되었습니다/.test(m.subject)), sent.map((m) => m.subject).join(' / '));
+  assert.ok(!sent.some((m) => /작업이 시작되었습니다/.test(m.subject)), '이미 시작한 작업을 또 시작 메일로');
+});
+
+t('아임웹 결제 완료 메일: 전달 뒤 추가 수정만 따로 결제하면 가장 최근 전달 주문에 받은 추가 결제와 수정 횟수가 더해지고 수정 요청 안내 메일', () => {
+  const x = makeEnv({ now: '2026-12-04T12:00:00+09:00' });
+  const token = x.login();
+  const auth = bachelorOrder(x);
+  x.ok('claimPayment', { ...auth, method: 'skkc', payerName: SKY.name });
+  x.ok('adminConfirmPayment', { adminToken: token, orderNo: auth.orderNo });
+  x.ok('adminUpdateStatus', { adminToken: token, orderNo: auth.orderNo, status: 'delivered', notify: false });
+  const o0 = x.ok('getOrder', auth).order;
+  assert.equal(o0.revisions.allowed, 1);
+  x.env.call('installMailIn');
+  x.env.clock.advance(60 * 60000);
+  x.env.gmail.receive(imwebMail({ no: '202612040000021', name: '박하늘', at: '2026-12-04 13:00', items: [['[논문AI] 추가 수정 1회', 2]], total: 98000, method: '카카오페이' }));
+  const before = x.env.state.mails.length;
+  x.env.clock.advance(5 * 60000);
+  assert.equal(x.env.call('mailInJob').paid, 1);
+  const o = x.ok('getOrder', auth).order;
+  assert.equal(o.revisions.allowed, 3, '추가 수정 2회가 더해지지 않음');
+  const ao = x.ok('adminGetOrder', { adminToken: token, orderNo: auth.orderNo }).order;
+  assert.equal(ao.amount, 59000 + 98000);
+  assert.equal(ao.paidAmount, 59000 + 98000);
+  assert.equal(ao.payStatus, 'paid');
+  const ex = ao.paymentsAll.find((v) => v.kind === 'extra');
+  assert.equal(ex.status, 'confirmed');
+  assert.equal(ex.amount, 98000);
+  assert.ok(ao.quote.lines.some((l) => l.code === 'A-REVISION' && l.qty === 2 && l.amount === 98000), JSON.stringify(ao.quote.lines));
+  const mail = x.env.state.mails.slice(before).find((m) => m.to === SKY.email);
+  assert.ok(mail && /결제가 확인되었습니다/.test(mail.subject));
+  assert.ok(mail.htmlBody.includes('추가 수정 2회 결제가 확인되었어요') && mail.htmlBody.includes('수정 요청 남기기'), '수정 요청 안내가 없음');
+  // 수정 요청을 세 번까지 남길 수 있음
+  for (let i = 0; i < 3; i++) {
+    x.ok('addMessage', { ...auth, type: 'revision', text: `${i + 1}번째 수정 요청` });
+    x.ok('adminUpdateStatus', { adminToken: token, orderNo: auth.orderNo, status: 'delivered', notify: false });
+  }
+  const last = x.env.state.mails.filter((m) => /수정 요청/.test(m.subject)).pop();
+  assert.ok(last && !last.htmlBody.includes('포함 횟수 초과'), '산 횟수 안의 수정 요청이 초과로 표시됨');
+});
+
+t('아임웹 결제 완료 메일: 후보가 여럿이거나 못 찾으면 아무것도 바꾸지 않고 운영자 알림 한 통, 지난 메일 다시 읽기로 늦게 온 결제도 확인', () => {
+  const x = makeEnv({ now: '2026-12-04T14:00:00+09:00' });
+  const token = x.login();
+  const a = bachelorOrder(x);
+  const b = bachelorOrder(x);
+  x.env.call('installMailIn');
+  x.env.clock.advance(5 * 60000);
+  x.env.gmail.receive(imwebMail({ no: '202612040000031', name: '박하늘', at: '2026-12-04 14:03', items: [['[논문AI] 학사 졸업논문 30 Page 완성']], total: 59000 }));
+  x.env.gmail.receive(imwebMail({ no: '202612040000032', name: '이모름', at: '2026-12-04 14:03', items: [['[논문AI] 석사학위논문 80 Page 완성']], total: 99000 }));
+  const before = x.env.state.mails.length;
+  x.env.clock.advance(5 * 60000);
+  const res = x.env.call('mailInJob');
+  assert.equal(res.paid, 0, JSON.stringify(res));
+  for (const auth of [a, b]) assert.equal(x.ok('adminGetOrder', { adminToken: token, orderNo: auth.orderNo }).order.payStatus, 'unpaid');
+  const sent = x.env.state.mails.slice(before);
+  const warn = sent.filter((m) => /아임웹 결제 확인 필요/.test(m.subject));
+  assert.equal(warn.length, 2, sent.map((m) => m.subject).join(' / '));
+  assert.ok(warn[0].htmlBody.includes(a.orderNo) && warn[0].htmlBody.includes(b.orderNo), '살펴볼 주문이 없음');
+  assert.ok(warn[1].htmlBody.includes('같은 고객명의 논문AI 주문이 없어요'));
+  assert.ok(!sent.some((m) => m.to === SKY.email), '고객에게 메일이 감');
+  // 다시 읽어도 알림을 또 보내지 않음
+  assert.equal(x.env.call('imwebBackfill', 7).unmatched || 0, 0);
+  assert.equal(x.env.state.mails.filter((m) => /아임웹 결제 확인 필요/.test(m.subject)).length, 2);
+  // 메일 읽기 전에 온 결제(설치 전): 지난 메일 다시 읽기로 확인
+  const x2 = makeEnv({ now: '2026-12-03T14:00:00+09:00' });
+  const c = bachelorOrder(x2);
+  x2.ok('claimPayment', { ...c, method: 'skkc', payerName: SKY.name });
+  x2.env.gmail.receive(imwebMail({ no: '202612030000041', name: '박하늘', at: '2026-12-03 14:02', items: [['[논문AI] 학사 졸업논문 30 Page 완성']], total: 59000 }));
+  x2.env.gmail.receive(imwebMail({ no: '202612030000042', name: '박하늘', at: '2026-12-03 14:02', items: [['[논문AI] 학사 졸업논문 30 Page 완성']], total: 59000, labels: ['spam'] }));
+  x2.env.clock.set(Date.parse('2026-12-04T20:00:00+09:00'));
+  const bf = x2.env.call('imwebBackfill', 7);
+  assert.equal(bf.paid, 1, JSON.stringify(bf));
+  assert.equal(x2.ok('adminGetOrder', { adminToken: x2.login(), orderNo: c.orderNo }).order.payStatus, 'paid');
+});
+
+t('아임웹 결제 메일 읽기: 항목·수량·금액·여러 줄 형식', () => {
+  const x = makeEnv();
+  const parse = (subject, body) => x.env.call('parseImwebPaid_', subject, body);
+  const m = imwebMail({ no: '202612049999999', name: '박하늘', at: '2026-12-04 09:15', items: [['[논문AI] 학사 졸업논문 30 Page 완성'], ['[논문AI] 추가 수정 1회', 2], ['[카피클린] 다른 상품']], total: 157000, method: '네이버페이' });
+  const p = parse(m.subject, m.body);
+  assert.equal(p.no, '202612049999999');
+  assert.equal(p.name, '박하늘');
+  assert.equal(p.total, 157000);
+  assert.equal(p.method, '네이버페이');
+  assert.equal(new Date(p.orderedAt).toISOString(), '2026-12-04T00:15:00.000Z');
+  assert.deepEqual(p.items.map((i) => [i.name, i.qty]), [['학사 졸업논문 30 Page 완성', 1], ['추가 수정 1회', 2]]);
+  // 값이 다음 줄에 있거나 ':'로 구분된 형식, 상품 줄 끝의 (2개)
+  const q = parse('[202612048888888] 주문에 대한 결제가 완료되었습니다.', '고객명\n이모름 님\n주문일자 : 2026-12-04 21:05\n상품정보\n[논문AI] 심사 발표 PPT·PDF 제작 (2개)\n결제정보\n결제수단 : 무통장입금\n총 결제금액 : 98,000 원');
+  assert.equal(q.name, '이모름');
+  assert.equal(q.total, 98000);
+  assert.equal(q.method, '무통장입금');
+  assert.deepEqual(q.items, [{ name: '심사 발표 PPT·PDF 제작', qty: 2 }]);
+  assert.deepEqual(parse('[1] 주문에 대한 결제가 완료되었습니다.', '결제정보 59,000원').items, []);
+});
+
+t('전달 메일: 보낸 파일 목록(첨부 안 해도), 남은 무상 수정과 수정 기한, 추가 수정 결제 버튼', () => {
+  const x = makeEnv({ now: '2026-12-04T15:00:00+09:00' });
+  const token = x.login();
+  x.ok('adminSaveSettings', { adminToken: token, settings: { skkcProducts: JSON.stringify({ 'A-REVISION': 'https://skkc.co.kr/shop_view/?idx=138' }) } });
+  const auth = bachelorOrder(x);
+  x.ok('claimPayment', { ...auth, method: 'skkc', payerName: SKY.name });
+  x.ok('adminConfirmPayment', { adminToken: token, orderNo: auth.orderNo });
+  const MIME_DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+  for (const name of ['졸업논문_최종본.docx', '목차.docx', '참고문헌.docx']) x.ok('adminUploadResult', { adminToken: token, orderNo: auth.orderNo, name, mime: MIME_DOCX, data: DOCX });
+  let n = x.env.state.mails.length;
+  x.ok('adminUpdateStatus', { adminToken: token, orderNo: auth.orderNo, status: 'delivered', attach: false });
+  let m = x.env.state.mails.slice(n).find((v) => v.to === SKY.email);
+  for (const s of ['파일 3개', '졸업논문_최종본.docx', '목차.docx', '참고문헌.docx', '무상 수정이 <b>1회</b> 남아 있어요', '1월 3일(일)</b>까지', '추가 수정 1회를 <b>49,000원</b>', 'https://skkc.co.kr/shop_view/?idx=138', '추가 수정 결제하기(49,000원)']) assert.ok(m.htmlBody.includes(s), `전달 메일에 '${s}' 없음`);
+  // 무상 수정을 다 쓰면 '모두 쓰셨어요'
+  x.ok('addMessage', { ...auth, type: 'revision', text: '표 1을 고쳐 주세요.' });
+  n = x.env.state.mails.length;
+  x.ok('adminUpdateStatus', { adminToken: token, orderNo: auth.orderNo, status: 'delivered', attach: false });
+  m = x.env.state.mails.slice(n).find((v) => v.to === SKY.email);
+  assert.ok(m.htmlBody.includes('포함된 무상 수정을 모두 쓰셨어요'), '남은 수정 0회 안내가 없음');
+});
+
+t('메일 자동 붙이기: 이미 붙인 메일을 운영자가 첨부와 함께 다시 전달하면 본문은 그대로 두고 첨부만 고객 자료에 저장', () => {
+  const x = makeEnv({ now: '2026-12-03T14:47:00+09:00' });
+  const token = x.login();
+  const auth = paidOrder(x);
+  // 자동 붙이기 전에 운영자가 손으로 붙여 둔 메일(본문만)
+  x.ok('adminAddRequest', { adminToken: token, orderNo: auth.orderNo, text: '학교 양식 관련 내용 송부드립니다.\n(첨부 이미지: 40자 25행, 한글)', receivedAt: new Date(Date.parse('2026-12-03T14:51:00+09:00')).toISOString() });
+  x.env.clock.set(Date.parse('2026-12-04T20:40:00+09:00'));
+  const token2 = x.login();
+  x.env.call('installMailIn');
+  const rows0 = msgRows(x).length;
+  x.env.gmail.receive({ from: '성균관컨설팅 | 카피클린 <contact@skkc.co.kr>', to: 'owner@skkc.test', subject: `FW: RE: [논문AI] 작업 순서에 배정되었습니다 (${auth.orderNo})`, date: x.env.clock.now(),
+    body: `\n\n-----Original Message-----\nFrom: "김연구"<kim@example.com>\nTo: <contact@skkc.co.kr>;\nCc:\nSent: 2026-12-03 (목) 14:51:20 (GMT+09:00)\nSubject: RE: [논문AI] 작업 순서에 배정되었습니다 (${auth.orderNo})\n\n학교 양식 관련 내용 송부드립니다.` + quoteOf(auth.orderNo, 'kim@example.com'),
+    attachments: [{ name: 'IMG_0001.jpeg', contentType: 'image/jpeg', data: JPEG }] });
+  const res = x.env.call('mailInJob');
+  assert.equal(res.attached, 1, JSON.stringify(res));
+  assert.equal(msgRows(x).length, rows0, '같은 메일 본문을 또 붙임');
+  const ao = x.ok('adminGetOrder', { adminToken: token2, orderNo: auth.orderNo }).order;
+  const f = ao.files.customer.find((v) => v.name === 'IMG_0001.jpeg');
+  assert.ok(f, '첨부가 고객 자료에 없음');
+  const th = ao.thread.find((v) => v.kind === 'file' && v.name === 'IMG_0001.jpeg');
+  assert.ok(th && th.at === '2026-12-03T14:51:20+09:00', '첨부가 메일 받은 때로 흐름에 들어가지 않음');
+  // 같은 전달을 또 받아도 아무것도 늘지 않음
+  x.env.gmail.receive({ from: 'contact@skkc.co.kr', to: 'owner@skkc.test', subject: `FW: RE: [논문AI] 작업 순서에 배정되었습니다 (${auth.orderNo})`, date: x.env.clock.now() + 60000,
+    body: `\n-----Original Message-----\nFrom: "김연구"<kim@example.com>\nTo: <contact@skkc.co.kr>;\nSent: 2026-12-03 (목) 14:51:20 (GMT+09:00)\nSubject: RE: 양식\n\n학교 양식 관련 내용 송부드립니다.`, attachments: [{ name: 'IMG_0001.jpeg', contentType: 'image/jpeg', data: JPEG }] });
+  x.env.clock.advance(5 * 60000);
+  assert.equal(x.env.call('mailInJob').attached, 0);
+  assert.equal(x.ok('adminGetOrder', { adminToken: token2, orderNo: auth.orderNo }).order.files.customer.filter((v) => v.name === 'IMG_0001.jpeg').length, 1);
+});
+
+// ---------------------------------------------------------------- 간편 신청서(2026-12-04)
+const easyIn = (task, extra = {}) => ({ common: { fieldId: 'other', title: '', keywords: [], method: 'auto', due: extra.due || '', request: extra.request || 'E2E 요청사항입니다.' }, paper: { typeId: 'master', task, pages: extra.pages ?? null }, addons: {} });
+t('간편 신청서: 논문 작성은 분량과 관계없이 99,000원(무상 수정 1회), 수정·첨삭·PPT·무엇이든 요청은 49,000원, 받고 싶은 날이 전달 예정일', () => {
+  const x = makeEnv({ now: '2026-12-04T21:00:00+09:00' });
+  const token = x.login();
+  const longReq = `행정학 졸업논문이에요.\n${'교수님 요청을 길게 적어요. '.repeat(300)}`.trim();
+  assert.ok(longReq.length > 3000 && longReq.length < 8000);
+  const mk = (task, extra, contact = SKY) => {
+    const q = computeQuote(DEFAULT_CATALOG, { service: 'paper', paper: easyIn(task, extra).paper, addons: {} });
+    const r = x.ok('createOrder', { service: 'paper', input: easyIn(task, extra), contact, pin: '4444', consents: CONSENTS, design: null, clientQuote: { total: q.total } });
+    x.ok('submitOrder', { orderNo: r.orderNo, token: r.token });
+    return { r, q, o: x.ok('adminGetOrder', { adminToken: token, orderNo: r.orderNo }).order };
+  };
+  for (const pages of [15, 80, 130, null]) {
+    const { q, o } = mk('write', { pages, due: '2026-12-18' });
+    assert.equal(q.total, 99000, `분량 ${pages}`);
+    assert.equal(o.amount, 99000);
+    assert.equal(o.productName, '논문 작성');
+    assert.equal(o.status, 'pending_payment');
+    assert.equal(o.revisions.allowed, 1);
+    if (pages) assert.ok(q.includes[0].includes(`(${pages} Page)`), q.includes[0]);
+  }
+  const w = mk('write', { pages: 30, due: '2026-12-18', request: longReq });
+  assert.equal(w.o.input.common.request, longReq, '긴 요청사항이 잘림');
+  assert.ok(String(w.o.eta).startsWith('2026-12-18'), `전달 예정일: ${w.o.eta}`);
+  assert.ok(w.o.summary.startsWith('논문 작성 · 30쪽 · 12/18까지 · 행정학 졸업논문이에요.'), w.o.summary);
+  const fix = mk('fix', { due: '2026-12-10' });
+  assert.equal(fix.o.amount, 49000);
+  assert.equal(fix.o.productName, '수정·첨삭');
+  assert.equal(fix.o.revisions.allowed, 0);
+  const ppt = mk('ppt', { due: '2026-12-10' });
+  assert.equal(ppt.o.amount, 49000);
+  assert.equal(ppt.o.revisions.allowed, 1);
+  const cu = mk('custom', { due: '2026-12-11', request: '연구계획서를 맡기고 싶어요.' });
+  assert.equal(cu.q.quoteRequired, false);
+  assert.equal(cu.o.status, 'pending_payment');
+  assert.equal(cu.o.amount, 49000);
+  assert.equal(cu.o.productName, '무엇이든 요청');
+  // 운영자 알림에 요청사항 전문
+  const op = x.env.state.mails.filter((m) => /신규 주문/.test(m.subject) && m.htmlBody.includes('행정학 졸업논문이에요.'));
+  assert.ok(op.length, '운영자 알림에 요청사항이 없음');
+  assert.equal((op[0].htmlBody.match(/교수님 요청을 길게 적어요/g) || []).length, 300, '운영자 알림의 요청사항이 잘림');
+  // 결제 완료 메일로 자동 확인되면 고른 날이 그대로 전달 예정일
+  // 같은 이름·금액(49,000원)의 결제 대기가 둘(수정·첨삭, PPT)이어도 결제한 상품으로 골라 자동 확인, 상품을 모르면(1,000원 단위 결제) 운영자에게 묻는다
+  x.env.call('installMailIn');
+  x.env.gmail.receive(imwebMail({ no: '202612049000001', name: '박하늘', at: '2026-12-04 21:05', items: [['[논문AI] 수정·첨삭']], total: 49000 }));
+  x.env.gmail.receive(imwebMail({ no: '202612049000002', name: '박하늘', at: '2026-12-04 21:06', items: [['[논문AI] 심사 발표 PPT·PDF 제작']], total: 49000 }));
+  x.env.clock.advance(6 * 60000);
+  assert.equal(x.env.call('mailInJob').paid, 2);
+  const tok2 = x.login();
+  assert.equal(x.ok('adminGetOrder', { adminToken: tok2, orderNo: fix.r.orderNo }).order.payStatus, 'paid', '수정·첨삭 결제');
+  const pp = x.ok('adminGetOrder', { adminToken: tok2, orderNo: ppt.r.orderNo }).order;
+  assert.equal(pp.payStatus, 'paid', 'PPT 결제');
+  assert.ok(String(pp.eta).startsWith('2026-12-10'), `작업을 시작해도 전달 예정일은 고른 날: ${pp.eta}`);
+  // 같은 이름으로 다른 메일 주소(주문 제한은 메일 주소마다 시간당 8건)
+  const sky2 = { ...SKY, email: 'haneul.two@example.com' };
+  const w2 = mk('fix', { due: '2026-12-12' }, sky2);
+  const w3 = mk('fix', { due: '2026-12-13' }, sky2);
+  x.env.gmail.receive(imwebMail({ no: '202612049000003', name: '박하늘', at: '2026-12-04 21:20', items: [['[논문AI] 주문 결제 (1,000원 단위)', 49]], total: 49000 }));
+  x.env.clock.advance(6 * 60000);
+  assert.equal(x.env.call('mailInJob').paid, 0);
+  assert.ok(x.env.state.mails.some((m) => /아임웹 결제 확인 필요 · 49,000원/.test(m.subject)), '고르지 못했는데 운영자 알림이 없음');
+  for (const v of [w2, w3]) assert.equal(x.ok('adminGetOrder', { adminToken: tok2, orderNo: v.r.orderNo }).order.payStatus, 'unpaid');
 });

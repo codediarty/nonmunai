@@ -931,6 +931,9 @@ class GmailThreadMock {
   getId() { return this._id; }
   getMessages() { return this._rt.realm.arr(this._recs().map((r) => new GmailMessageMock(this._rt, r))); }
   getMessageCount() { return this._recs().length; }
+  /** True when any message of the thread carries the spam label (GAS reports the thread's state). */
+  isInSpam() { return this._recs().some((r) => r.labels.includes('spam')); }
+  isInTrash() { return this._recs().some((r) => r.labels.includes('trash')); }
   getFirstMessageSubject() { return this._recs()[0]?.subject ?? ''; }
   getLastMessageDate() { const r = this._recs(); return new this._rt.realm.Date(r[r.length - 1].date); }
 }
