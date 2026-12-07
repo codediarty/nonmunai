@@ -151,6 +151,9 @@ export const EASY = [
   { code: 'P-CUSTOM', task: 'custom', name: '무엇이든 요청', desc: '연구계획서 등 그 밖의 일' },
 ];
 const numOf = (code) => { const it = item(code); return it ? won(it.price).replace('원', '') : ''; };
+// 정가와 할인율(2026-12-07 운영자 요청 '정가 50만 원, 나머지는 20만 원인데 할인으로'): 큰 가격 위에 줄 그은 정가와 할인 표시
+const pbWas = (code) => { const it = item(code); const l = it ? displayListFor(code, it.price) : 0; return l ? `<span class="pb-was"><span>정가</span><s class="num">${won(l)}</s><em class="num">${offText(l, it.price)}</em></span>\n` : ''; };
+const wasList = (code) => { const it = item(code); const l = it ? displayListFor(code, it.price) : 0; return l ? `<s class="num">${won(l)}</s> ` : ''; };
 // 신청서에서 고를 수 있는 분량(서버 설정 easyPages 기본값과 같게)
 const PAGE_CHOICES = [15, 20, 30, 50, 80, 100, 130];
 export function easyCards(T, { trust = true } = {}) {
@@ -164,7 +167,7 @@ export function easyCards(T, { trust = true } = {}) {
   return `<div class="pb">
 <a class="pb-main" href="${go('write')}" data-easy="P-WRITE">
 <span class="pb-k">논문 작성</span>
-<span class="pb-price"><b class="num" data-code="P-WRITE">${numOf('P-WRITE')}</b>원</span>
+${pbWas('P-WRITE')}<span class="pb-price"><b class="num" data-code="P-WRITE">${numOf('P-WRITE')}</b>원</span>
 <span class="pb-note">석사·박사·학사·소논문·학술지 모두 같은 가격이에요.</span>
 <span class="pb-pages"><span class="pb-pages-k">분량(Page)은 고르기만 하면 돼요</span><span class="pb-chips">${PAGE_CHOICES.map((n) => `<span class="num">${n}</span>`).join('')}</span></span>
 <ul class="pb-inc">${TIER_INCLUDES.map((x) => `<li>${T.icon('check')}<span>${esc(x)}</span></li>`).join('')}</ul>
@@ -172,12 +175,12 @@ export function easyCards(T, { trust = true } = {}) {
 </a>
 <div class="pb-side">
 <div class="pb-side-hd"><span class="pb-k">그 밖의 모든 일</span>
-<span class="pb-price"><b class="num" data-code="P-FIX">${numOf('P-FIX')}</b>원</span>
+${pbWas('P-FIX')}<span class="pb-price"><b class="num" data-code="P-FIX">${numOf('P-FIX')}</b>원</span>
 <span class="pb-note">무엇을 맡기든 한 건에 같은 가격이에요.</span></div>
 <ul class="pb-list">${rows}</ul>
 </div>
 </div>
-<p class="pb-foot">결과물을 받은 뒤 수정이 더 필요하면 추가 수정 1회 <b class="num" data-code="A-REVISION">${numOf('A-REVISION')}</b>원이에요. 일이 커서 금액이 더 들 때만 시작 전에 먼저 알려 드려요. 모든 가격은 부가세 포함이에요.</p>${trust ? `
+<p class="pb-foot">결과물을 받은 뒤 수정이 더 필요하면 추가 수정 1회 ${wasList('A-REVISION')}<b class="num" data-code="A-REVISION">${numOf('A-REVISION')}</b>원이에요. 일이 커서 금액이 더 들 때만 시작 전에 먼저 알려 드려요. 모든 가격은 부가세 포함이에요.</p>${trust ? `
 <ul class="pb-trust">
 <li>${T.icon('timer')}요청사항만 적는 1분 신청, 회원가입 없음</li>
 <li>${T.icon('credit-card')}카드·간편결제·계좌이체</li>

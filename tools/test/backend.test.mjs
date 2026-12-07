@@ -150,9 +150,20 @@ t('주문 흐름: 제출 → 결제 완료 알림 → 작성·분석 진행 → 
   assert.equal(dash.claims.length, 1);
   assert.equal(dash.queue.length, 1);
   assert.equal(dash.claims[0].claimRef, '김연구');
+  const beforePaid = x.env.state.mails.length;
   x.ok('adminConfirmPayment', { adminToken: token, orderNo: r.orderNo, paymentId: pay.id });
   let ao = x.ok('adminGetOrder', { adminToken: token, orderNo: r.orderNo }).order;
   assert.equal(ao.payStatus, 'paid');
+  // 결제 확인 메일에 납기 안심 안내(2026-12-07): 예정일 안에 전달, 예상 전달일 날짜
+  const paidMail = x.env.state.mails.slice(beforePaid).find((m) => m.to.includes(CONTACT.email) && /결제가 확인/.test(m.subject));
+  assert.ok(paidMail, '결제 확인 메일 없음');
+  assert.ok(/예정일 안에 전달해 드려요/.test(paidMail.htmlBody) && /까지<\/b>|<\/b>까지/.test(paidMail.htmlBody), '결제 확인 메일에 납기 안심 안내 없음');
+  // 진행 중 주문에 따로 보내는 납기 안심 메일(assure)
+  const beforeAssure = x.env.state.mails.length;
+  x.env.call('mailCustomer_', x.env.call('findOrder_', r.orderNo), 'assure');
+  const am = x.env.state.mails.slice(beforeAssure).find((m) => m.to.includes(CONTACT.email));
+  assert.ok(am && /예정일 안에 결과물을 전달해 드려요/.test(am.subject) && am.subject.includes(r.orderNo), '납기 안심 메일 제목');
+  assert.ok(/예상 전달일/.test(am.htmlBody) && /최종 검수/.test(am.htmlBody), '납기 안심 메일 본문');
   assert.equal(ao.paidAmount, r.clientTotal);
   assert.equal(ao.contact.email, CONTACT.email);
   assert.equal(ao.workStartedAt, '');

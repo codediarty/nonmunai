@@ -166,6 +166,20 @@ t('정가와 할인 행사 할인율', () => {
   assert.equal(pageLabel(80), '80 Page');
 });
 
+t('정가(2026-12-07): 논문 작성 500,000원 → 99,000원(80%), 그 밖의 일 한 건 200,000원 → 49,000원(75%)', () => {
+  const d = displayCatalogFrom(DEFAULT_CATALOG);
+  const p = (code) => d.items.find((i) => i.code === code);
+  for (const c of ['P-WRITE', 'P-MASTER-FULL', 'P-DOCTOR-FULL', 'P-SHORT-FULL']) { assert.equal(p(c).list, 500000, c); assert.equal(discountRate(p(c).list, p(c).price), 80, c); }
+  for (const c of ['P-FIX', 'P-PPT', 'P-CUSTOM', 'A-REVISION', 'P-MASTER-EDIT', 'P-MASTER-FB', 'P-DOCTOR-PROP', 'S-FULL', 'T-BASIC']) { assert.equal(p(c).list, 200000, c); assert.equal(discountRate(p(c).list, p(c).price), 75, c); }
+  // 견적형·작은 추가 옵션·심화 첨삭에는 정가를 붙이지 않음
+  for (const c of ['S-RECRUIT', 'T-ADV', 'A-PRIORITY', 'A-FORMAT', 'P-MASTER-EDIT2']) assert.equal(p(c).list, undefined, c);
+  // 결제 화면: 그 상품 한 건 가격으로 낼 때만 정가(추가 결제·여러 상품을 함께 낼 때는 없음)
+  assert.equal(listPriceFor('P-WRITE', 99000), 500000);
+  assert.equal(listPriceFor('A-REVISION', 49000), 200000);
+  assert.equal(listPriceFor('P-WRITE', 148000), 0);
+  assert.equal(listPriceFor('P-FIX', 29000), 0);
+});
+
 t('간편 신청서(2026-12-04): 논문 작성 99,000원(분량과 관계없이), 수정·첨삭·PPT·무엇이든 요청 49,000원', () => {
   const q = (task, pages) => computeQuote(DEFAULT_CATALOG, { service: 'paper', paper: { typeId: 'master', task, pages }, addons: {} });
   for (const n of [10, 30, 80, 130, 300, null]) assert.equal(q('write', n).total, 99000, String(n));

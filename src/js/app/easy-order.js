@@ -6,7 +6,7 @@
 // 결제는 아임웹 결제 완료 메일로 자동 확인된다. 예전 한 화면 주문은 ?old=1, 단계별 신청서는 ?detail=1로 그대로 열린다.
 import { submitOrder, ICON } from './wizard.js';
 import { loadConfig, peekConfig } from './api.js';
-import { computeQuote, findItem, etaDate, includesFor, DEFAULT_CATALOG } from '../core/pricing.js';
+import { computeQuote, findItem, etaDate, includesFor, DEFAULT_CATALOG, listPriceFor, offText } from '../core/pricing.js';
 import { PAPER_TYPES } from '../core/kb.js';
 import { $, $$, esc, store, debounce, url, toast } from '../ui/dom.js';
 import { won } from '../core/render.js';
@@ -89,7 +89,10 @@ function kindHtml() {
 <div class="qo-pkgs eo-kinds" role="radiogroup" aria-label="맡길 일">${EASY_KINDS.map((k) => {
     const it = itemOf(k);
     const on = S.kind === k.v;
-    const price = it && !it.quoteOnly && it.price ? `<b class="eo-price num">${won(it.price)}</b>` : '<b class="eo-price">요청 보고 안내</b>';
+    // 정가와 할인율(2026-12-07): 한 건 가격 위에 줄 그은 정가
+    const list = it && !it.quoteOnly && it.price ? listPriceFor(it.code, it.price) : 0;
+    const was = list ? `<span class="qo-pkg-was"><s class="num">${won(list)}</s><em>${offText(list, it.price, { short: true })}</em></span>` : '';
+    const price = it && !it.quoteOnly && it.price ? `${was}<b class="eo-price num">${won(it.price)}</b>` : '<b class="eo-price">요청 보고 안내</b>';
     return `<label class="qo-pkg eo-kind${on ? ' is-on' : ''}"><input type="radio" name="eoKind" value="${k.v}"${on ? ' checked' : ''}><span class="qo-pkg-hd"><b>${esc(k.t)}</b></span>${price}<span class="eo-sub">${esc(k.sub)}</span></label>`;
   }).join('')}</div>`;
 }
@@ -156,7 +159,9 @@ function summaryHtml(q) {
   const k = kind();
   const inc = includesFor(q.includes || [], S.kind === 'write' ? S.pages : null).filter((x) => !/^요청 내용을 확인한 뒤/.test(x));
   const due = S.due ? new Date(`${S.due}T12:00:00`) : null;
-  return `<div class="qo-sum-hd"><span>${isQuote() ? '금액' : '결제 금액'}</span><span class="qo-sum-price">${isQuote() ? '<b>요청을 보고 안내</b>' : `<b class="num">${won(q.total)}</b>`}</span></div>
+  const it = itemOf(k);
+  const list = !isQuote() && it ? listPriceFor(it.code, q.total) : 0;
+  return `<div class="qo-sum-hd"><span>${isQuote() ? '금액' : '결제 금액'}</span><span class="qo-sum-price">${isQuote() ? '<b>요청을 보고 안내</b>' : `${list ? `<s class="num">${won(list)}</s><em>${offText(list, q.total, { short: true })}</em>` : ''}<b class="num">${won(q.total)}</b>`}</span></div>
 <p class="qo-sum-name"><b>${esc(k.name)}</b><span>${esc(k.sub)}${S.kind === 'write' && S.pages ? ` · ${esc(S.pages)} Page` : ''}</span></p>
 ${due && !isNaN(due) ? `<p class="qo-sum-eta">${ICON.check}<span><b>${korDay(due)}</b>까지 받기를 원하셨어요</span></p>` : ''}
 ${isQuote() ? '<p class="qo-sum-inc"><b>이렇게 진행돼요</b>요청을 확인해 금액과 일정을 메일로 먼저 알려 드려요 · 안내받은 금액을 결제하면 바로 시작해요</p>' : inc.length ? `<p class="qo-sum-inc"><b>포함</b>${inc.map((x) => esc(x)).join(' · ')}</p>` : ''}

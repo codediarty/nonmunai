@@ -423,13 +423,31 @@ function displayCatalogFrom(catalog) {
     it.price = it.task === 'full' ? write.price : fix.price;
     if (it.unitSize) it.unitPrice = 0;
   });
+  // 정가(표시용, 2026-12-07): 논문 작성(예전 논문 완성 상품 포함)은 500,000원, 그 밖의 일 한 건은 200,000원
+  c.items.forEach(function (it) {
+    var l = displayListOf_(it);
+    if (l && l > (Number(it.price) || 0)) it.list = l; else delete it.list;
+  });
   return c;
 }
+// 정가(2026-12-07 운영자 요청 '논문AI 상품 가격을 정가 50만 원으로, 나머지 수정도 20만 원인데 할인으로'): 표시용이고 결제 금액
+// 계산에는 쓰지 않는다. 논문 작성은 종류·분량과 관계없이 정가 500,000원, 그 밖의 일 한 건(수정·첨삭, 발표 PPT 제작, 무엇이든 요청,
+// 설문조사·통계분석, 추가 수정)은 정가 200,000원. 할인율은 판매가로 계산한다(99,000원 80%, 49,000원 75%)
+var LIST_WRITE = 500000;
+var LIST_OTHER = 200000;
+var DISPLAY_LIST_PRICE = { 'P-WRITE': LIST_WRITE, 'P-FIX': LIST_OTHER, 'P-PPT': LIST_OTHER, 'P-CUSTOM': LIST_OTHER, 'A-REVISION': LIST_OTHER, 'A-PPT': LIST_OTHER };
+function displayListOf_(it) {
+  if (!it || it.quoteOnly) return 0;
+  if (DISPLAY_LIST_PRICE[it.code]) return DISPLAY_LIST_PRICE[it.code];
+  if (it.addon) return 0;
+  if (it.service === 'paper') return /-EDIT[23]$/.test(it.code) ? 0 : it.task === 'full' ? LIST_WRITE : LIST_OTHER;
+  if (it.service === 'survey' || it.service === 'statistics') return LIST_OTHER;
+  return 0;
+}
 var DISPLAY_CATALOG = displayCatalogFrom(DEFAULT_CATALOG);
-// 안내 문구의 정가 표시는 석사학위논문만(단일가라 종류마다 할인율이 달라 보이지 않게)
-var DISPLAY_LIST_PRICE = { 'P-MASTER-FULL': 249000 };
 function displayListFor(code, price) {
-  var l = DISPLAY_LIST_PRICE[code];
+  var it = findItem(DISPLAY_CATALOG, code);
+  var l = it && it.list ? it.list : 0;
   return l && l > (Number(price) || 0) ? l : 0;
 }
 
@@ -439,6 +457,11 @@ var LIST_PRICE = {
   'P-BACHELOR-PROP': 69000, 'P-MASTER-PROP': 159000, 'P-DOCTOR-PROP': 229000,
 };
 function listPriceFor(code, price) {
+  // 간편 신청 상품과 추가 수정(2026-12-07): 그 상품 한 건 가격으로 결제할 때만 정가를 붙인다(추가 결제·여러 상품을 함께 낼 때는 붙이지 않음)
+  if (DISPLAY_LIST_PRICE[code]) {
+    var it = findItem(DEFAULT_CATALOG, code);
+    return it && Number(price) === Number(it.price) && DISPLAY_LIST_PRICE[code] > Number(price) ? DISPLAY_LIST_PRICE[code] : 0;
+  }
   var l = LIST_PRICE[code];
   return l && l > (Number(price) || 0) ? l : 0;
 }
@@ -2903,6 +2926,17 @@ function revisionBlock_(o) {
     '</div>';
 }
 
+// 납기 안심 안내(2026-12-07 운영자 요청 '결제한 사람에게 안심하도록 납기 내에 결과물 전달한다고 잘 보내'): 결제·입금이 확인된
+// 메일(작업 시작·결제 확인)과 진행 중 주문에 따로 보내는 안심 메일(assure)에 함께 넣는다. 예상 전달일이 있으면 그 날짜를 적는다
+function assureBlock_(o) {
+  var eta = o.eta ? korDate_(o.eta) : '';
+  return '<div style="margin:18px 0;padding:16px 18px;border-radius:12px;background:#F1FAF5;border:1px solid #CDEBDA">' +
+    '<p style="margin:0 0 6px;font-size:13px;font-weight:800;color:#127A47">예정일 안에 전달해 드려요</p>' +
+    '<p style="margin:0;font-size:15px;line-height:1.7;color:#0F1B3D">' + (eta ? '결과물은 <b>' + eta + '</b>까지' : '결과물은 안내드린 날까지') + ' 꼭 전달해 드려요. 같은 전공 분야 박사가 최종 검수까지 마친 완성본을 보내 드리고, 전달하는 대로 바로 메일로 알려 드려요.</p>' +
+    '<p style="margin:8px 0 0;font-size:14px;line-height:1.7;color:#2B3446">작업 중에 확인할 것이 생기면 저희가 먼저 연락드릴게요. 따로 챙기지 않으셔도 일정대로 진행돼요.</p>' +
+    '</div>';
+}
+
 // 고객 안내 메일: 더 알려 줄 내용은 답장으로(답장은 설정의 replyTo, 운영 메일로 간다)
 var REPLY_INVITE = '<p style="color:#4A5468;font-size:14px">학교 양식, 교수님 의견처럼 더 알려 주실 내용이 생기면 이 메일에 답장해 주세요. 주문 확인 화면의 메시지로 보내셔도 됩니다. 처음 주문서에 이어 붙여 담당자가 한 번에 확인합니다.</p>';
 
@@ -2945,7 +2979,7 @@ function mailCustomer_(o, kind, extra) {
       } else {
         subject = '[논문AI] 결제가 확인되어 작업이 시작되었습니다 (' + o.orderNo + ')';
         title = '작업이 시작되었습니다';
-        body = '<p>' + name + '님, 결제가 확인되어 작업 순서에 배정되었습니다. 진행 단계가 바뀔 때마다 주문 페이지에서 바로 확인하실 수 있습니다.</p>' + REPLY_INVITE;
+        body = '<p>' + name + '님, 결제가 확인되어 작업 순서에 배정되었습니다. 진행 단계가 바뀔 때마다 주문 페이지에서 바로 확인하실 수 있습니다.</p>' + assureBlock_(o) + REPLY_INVITE;
       }
       card = orderCard_(o, [['진행 단계', escHtml_(STATUS[o.status])], ['예상 전달일', '<span style="color:#2346E8">' + (o.eta ? korDate_(o.eta) : '안내 예정') + '</span>']]);
       break;
@@ -2962,9 +2996,17 @@ function mailCustomer_(o, kind, extra) {
         body = '<p>' + name + '님, 추가로 결제하신 ' + escHtml_(extra.added) + ' 결제가 확인되었어요. 주문에 함께 반영해서 진행할게요.</p>';
         card = orderCard_(o, [['추가 상품', escHtml_(extra.added)], ['결제 금액', won(o.paidAmount)]]);
       } else {
-        body = '<p>' + name + '님, 결제가 정상적으로 확인되었습니다. 작업은 순서대로 진행되고 있습니다.</p>';
+        body = '<p>' + name + '님, 결제가 정상적으로 확인되었습니다. 작업은 순서대로 진행되고 있습니다.</p>' + (/^(delivered|completed|cancelled)$/.test(o.status) ? '' : assureBlock_(o));
         card = orderCard_(o, [['결제 금액', won(o.paidAmount)]]);
       }
+      break;
+    case 'assure':
+      // 결제·입금이 확인되어 진행 중인 주문에 보내는 납기 안심 메일(2026-12-07 운영자 요청)
+      subject = '[논문AI] 예정일 안에 결과물을 전달해 드려요 (' + o.orderNo + ')';
+      title = '예정일 안에 결과물을 전달해 드려요';
+      body = '<p>' + name + '님, 논문AI에 맡겨 주셔서 감사합니다. 결제가 확인되어 주문하신 작업을 일정대로 진행하고 있어요.</p>' + assureBlock_(o) +
+        '<p style="color:#4A5468;font-size:14px">진행 상황은 아래 버튼을 눌러 주문 페이지에서 언제든 확인하실 수 있어요.</p>' + REPLY_INVITE;
+      card = orderCard_(o, [['진행 단계', escHtml_(STATUS[o.status] || '')], ['예상 전달일', '<span style="color:#2346E8">' + (o.eta ? korDate_(o.eta) : '안내 예정') + '</span>']]);
       break;
     case 'materials':
       subject = '[논문AI] 자료 보완을 부탁드립니다 (' + o.orderNo + ')';
