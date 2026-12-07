@@ -93,7 +93,7 @@ ${col('무료 도구·가이드', [['무료 도구 모음', '/tools/'], ['무료
 ${col('고객 지원', [['주문 조회', '/orders/'], ['요금 결제', '/pay/'], ['진행 방식', '/process/'], ['자주 묻는 질문', '/faq/'], ['서비스 소개', '/about/'], ['연구윤리 원칙', '/ethics/']])}</div></div>
 <p class="ft-legal"><a href="${u('/terms/')}">이용약관</a><a href="${u('/privacy/')}"><b>개인정보처리방침</b></a><a href="${u('/refund/')}">환불 규정</a></p>
 <div class="ft-biz"><p><b>논문AI</b> 운영 ${esc(b.operator)} (성균관대학교 RISE사업 지원 기업) · 대표 ${esc(b.ceo)} · 사업자등록번호 ${esc(b.bizNo)} · 통신판매업신고 ${esc(b.mailOrderNo)}</p>
-<p>${esc(b.address)} · 전화 ${esc(b.phone)} · 이메일 ${esc(b.email)}</p>
+<p>${esc(b.address)}${b.phone ? ` · 전화 ${esc(b.phone)}` : ''} · 이메일 ${esc(b.email)}</p>
 <p class="ft-copy">© ${new Date().getFullYear()} 논문AI. All rights reserved. 서비스 이용에는 <a href="${u('/terms/')}">이용약관</a>이 적용됩니다.</p></div>
 </div></footer>`;
   }
@@ -112,10 +112,10 @@ ${col('고객 지원', [['주문 조회', '/orders/'], ['요금 결제', '/pay/'
 
   const orgLd = {
     '@context': 'https://schema.org', '@type': 'Organization', '@id': abs('/#organization'), name: '논문AI', alternateName: ['논문 AI', 'NonmunAI', 'nonmunai'],
-    url: abs('/'), logo: abs('/assets/img/logo-512.png'), email: site.brand.email, telephone: site.brand.phone,
+    url: abs('/'), logo: abs('/assets/img/logo-512.png'), email: site.brand.email, ...(site.brand.phone ? { telephone: site.brand.phone } : {}),
     address: { '@type': 'PostalAddress', streetAddress: '서부로 2066 성균관대학교 브릿지팩토리', addressLocality: '수원시 장안구', addressRegion: '경기도', postalCode: '16419', addressCountry: 'KR' },
     parentOrganization: { '@type': 'Organization', name: site.brand.operator, url: site.brand.operatorUrl, ...(site.brand.bizNo ? { taxID: site.brand.bizNo } : {}) },
-    contactPoint: { '@type': 'ContactPoint', contactType: 'customer support', email: site.brand.email, telephone: site.brand.phone, areaServed: 'KR', availableLanguage: ['ko'] },
+    contactPoint: { '@type': 'ContactPoint', contactType: 'customer support', email: site.brand.email, ...(site.brand.phone ? { telephone: site.brand.phone } : {}), areaServed: 'KR', availableLanguage: ['ko'] },
     // AI 검색·답변 엔진이 '논문AI가 무엇인지' 한 번에 알 수 있게 쓰는 기본 설명(사이트의 사실과 같아야 한다)
     description: '관심 주제 한 줄로 논문을 완성하는 한국어 AI 논문 작성 서비스. AI가 실존 문헌으로 집필하고, 주문 논문과 같은 전공 분야의 박사가 최종 검수한 완성본을 보낸다. 운영사는 성균관컨설팅.',
     slogan: '관심 주제 한 줄로 논문을 완성합니다',

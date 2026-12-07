@@ -90,7 +90,7 @@ var DEFAULT_SETTINGS = {
   bizNo: ['272-32-01885', '사업자등록번호'],
   bizMailOrder: ['제 2026-경기송탄-0622 호', '통신판매업 신고번호'],
   bizAddress: ['경기도 수원시 장안구 서부로 2066 성균관대학교 브릿지팩토리', '주소'],
-  bizPhone: ['010-9913-7771', '대표 전화'],
+  bizPhone: ['', '대표 전화(비우면 어디에도 표시하지 않음)'],
   bizEmail: ['contact@skkc.co.kr', '대표 메일'],
   noticeBanner: ['', '사이트 상단 공지(비우면 숨김)'],
   addonServices: ['[{"key":"aicheck","name":"AI 사용 여부 점검(카피클린)","url":"https://www.skkc.co.kr/ai-detector","desc":"제출 전 AI 작성 의심 구간 확인","enabled":true},{"key":"humanize","name":"문장 다듬기(카피휴먼)","url":"https://copyhuman.kr/","desc":"AI 문체를 사람 문장으로 다듬기","enabled":true}]', '전달 후 함께 안내할 후속 서비스(JSON)'],
