@@ -153,6 +153,7 @@ var DUE_STATUSES = ['received', 'checking', 'preparing', 'in_progress', 'needs_m
 function dailyDigest() {
   invalidate_(); __settings = null;
   try { dueTodayAlerts_(); } catch (e) { log_('job_due', e.message); }
+  try { payReminders_(); } catch (e) { log_('job_payremind', e.message); }
   if (settingBool_('dailyBriefing')) dailyBriefing_();
 }
 
@@ -171,6 +172,39 @@ function dueTodayAlerts_() {
     } catch (e) { log_('job_due', row.orderNo + ' ' + e.message); }
   });
   if (sent) log_('due_today', today + ' ' + sent + '건');
+  return sent;
+}
+
+/* ------------------------------------------------------------------ 결제 안내(2026-12-14 구매 전환 개선) */
+// 주문서는 냈는데 결제하지 않은 주문(결제 대기, 결제 확인 요청 없음)에 다음 날 아침 결제 링크를 한 번 더 보낸다.
+// 새 트리거 없이 아침 알림(dailyDigest) 때 같이 돌고, 주문 시트는 같은 실행에서 이미 읽은 것을 다시 쓴다.
+// 주문서를 낸 지 10시간이 안 됐으면 다음 날로 미루고, 7일이 지난 주문에는 보내지 않는다. 주문마다 한 번만(payRemindedAt).
+// 설정 payReminder를 끄면 보내지 않는다.
+var PAY_REMIND_MIN_HOURS = 10;
+var PAY_REMIND_MAX_DAYS = 7;
+function payReminders_() {
+  if (!settingBool_('payReminder')) return 0;
+  var now = now_(), sent = 0;
+  allOrders_().forEach(function (row) {
+    if (row.status !== 'pending_payment' || row.payStatus !== 'unpaid' || Number(row.paidAmount) > 0 || !row.email || row.deletedState) return;
+    var c = toDate_(row.createdAt);
+    if (!c) return;
+    var hours = (now.getTime() - c.getTime()) / 3600000;
+    if (hours < PAY_REMIND_MIN_HOURS || hours > PAY_REMIND_MAX_DAYS * 24) return;
+    try {
+      var o = findOrder_(row.orderNo);
+      if (!o || o.status !== 'pending_payment' || o.payStatus !== 'unpaid') return;
+      if (paymentsFor_(o.orderNo).some(function (p) { return p.status === 'claimed'; })) return;
+      var data = orderData_(o);
+      if (data.payRemindedAt) return;
+      data.payRemindedAt = iso_(now);
+      setOrderData_(o, data);
+      saveOrder_(o);
+      mailCustomer_(o, 'payReminder');
+      sent++;
+    } catch (e) { log_('job_payremind', row.orderNo + ' ' + e.message); }
+  });
+  if (sent) log_('pay_reminder', sent + '건');
   return sent;
 }
 

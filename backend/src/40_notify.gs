@@ -172,6 +172,16 @@ function mailCustomer_(o, kind, extra) {
         button = { label: '결제하고 작업 시작하기', url: checkoutLink_(o) };
       }
       break;
+    // 결제 안내(2026-12-14 구매 전환 개선): 주문서만 내고 결제하지 않은 주문에 다음 날 아침 한 번
+    case 'payReminder':
+      subject = '[논문AI] 결제만 하시면 바로 시작해요 (' + o.orderNo + ')';
+      title = '결제만 하시면 바로 시작해요';
+      body = '<p>' + name + '님, 보내 주신 주문서를 잘 받았어요.</p><p>결제가 확인되는 대로 연구 설계와 집필을 바로 시작하고, 같은 전공 분야 박사의 최종 검수를 거쳐 메일로 보내 드려요.' +
+        (o.eta ? ' 결제가 늦어지면 받고 싶은 날(<b>' + korDate_(o.eta) + '</b>)을 맞추기 어려울 수 있어요. 날짜를 바꾸고 싶으시면 이 메일에 답장해 주세요.' : '') + '</p>' +
+        '<p style="color:#5B6478;font-size:14px">이미 결제하셨다면 확인 중이니 이 메일은 넘기셔도 돼요. 이 안내는 한 번만 보내 드려요.</p>';
+      card = orderCard_(o, [['결제 금액', '<span style="color:#2346E8">' + won(q.total || o.amount) + '</span>'], ['상태', '결제 대기']].concat(o.eta ? [['받고 싶은 날', korDate_(o.eta)]] : []));
+      button = { label: '결제하고 작업 시작하기', url: checkoutLink_(o) };
+      break;
     case 'quote':
       subject = '[논문AI] 확정 견적이 준비되었습니다 (' + o.orderNo + ')';
       title = '확정 견적이 준비되었습니다';

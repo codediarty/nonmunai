@@ -229,6 +229,7 @@ ${guideBlock(T, guides)}
 </section>
 
 ${ctaBand(T, { title: '연구 주제와 요청사항만 알려 주세요', text: `실존 참고문헌 검색부터 연구 설계, 본문 작성까지 논문AI가 체계적으로 진행하고, 같은 전공 분야 박사가 최종 검수한 결과물을 빠르면 영업일 ${DW}일 안에 메일로 보내 드려요.`, topic: true })}
+<div class="hx-mbar" id="hxMbar" aria-hidden="true"><span class="hx-mbar-p"><b class="num">${price('P-WRITE')}</b><small>논문 작성 · 종류·분량 관계없이</small></span><a class="btn btn-primary" href="${go}" tabindex="-1">논문 의뢰하기</a></div>
 `;
   return [{
     path: '/',

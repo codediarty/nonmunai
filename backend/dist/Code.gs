@@ -83,6 +83,7 @@ var DEFAULT_SETTINGS = {
   digestHour: ['8', '아침 알림 메일 보낼 시각(0~23): 전달 예정일이 오늘인 주문을 알려 줌'],
   dailyBriefing: ['false', '매일 아침 "오늘의 작업" 브리핑 메일도 보내기(끄면 주문할 때와 전달 예정일에만 메일)'],
   notifyStatusMail: ['true', '상태가 바뀌면 고객에게 메일 보내기'],
+  payReminder: ['true', '주문서만 내고 결제하지 않은 주문에 다음 날 아침(아침 알림 시각) 결제 안내 메일을 한 번 보내기(끄면 보내지 않음)'],
   mailAttachMB: ['18', '전달 메일에 결과물을 첨부할 최대 합계 용량(MB). 넘으면 내려받기 버튼만 보냄'],
   mailIn: ['true', '고객이 contact@로 따로 보낸 메일(첨부 포함)을 주문 요청 흐름에 자동으로 붙이기(contact@ → 서버 Gmail 자동 전달, 편집기에서 installMailIn 한 번 실행 필요)'],
   mailInNotify: ['true', '메일을 주문에 붙이면 요청 흐름 전체를 담은 운영자 알림 메일을 한 통 보내기'],
@@ -2963,6 +2964,16 @@ function mailCustomer_(o, kind, extra) {
         button = { label: '결제하고 작업 시작하기', url: checkoutLink_(o) };
       }
       break;
+    // 결제 안내(2026-12-14 구매 전환 개선): 주문서만 내고 결제하지 않은 주문에 다음 날 아침 한 번
+    case 'payReminder':
+      subject = '[논문AI] 결제만 하시면 바로 시작해요 (' + o.orderNo + ')';
+      title = '결제만 하시면 바로 시작해요';
+      body = '<p>' + name + '님, 보내 주신 주문서를 잘 받았어요.</p><p>결제가 확인되는 대로 연구 설계와 집필을 바로 시작하고, 같은 전공 분야 박사의 최종 검수를 거쳐 메일로 보내 드려요.' +
+        (o.eta ? ' 결제가 늦어지면 받고 싶은 날(<b>' + korDate_(o.eta) + '</b>)을 맞추기 어려울 수 있어요. 날짜를 바꾸고 싶으시면 이 메일에 답장해 주세요.' : '') + '</p>' +
+        '<p style="color:#5B6478;font-size:14px">이미 결제하셨다면 확인 중이니 이 메일은 넘기셔도 돼요. 이 안내는 한 번만 보내 드려요.</p>';
+      card = orderCard_(o, [['결제 금액', '<span style="color:#2346E8">' + won(q.total || o.amount) + '</span>'], ['상태', '결제 대기']].concat(o.eta ? [['받고 싶은 날', korDate_(o.eta)]] : []));
+      button = { label: '결제하고 작업 시작하기', url: checkoutLink_(o) };
+      break;
     case 'quote':
       subject = '[논문AI] 확정 견적이 준비되었습니다 (' + o.orderNo + ')';
       title = '확정 견적이 준비되었습니다';
@@ -4039,6 +4050,7 @@ var DUE_STATUSES = ['received', 'checking', 'preparing', 'in_progress', 'needs_m
 function dailyDigest() {
   invalidate_(); __settings = null;
   try { dueTodayAlerts_(); } catch (e) { log_('job_due', e.message); }
+  try { payReminders_(); } catch (e) { log_('job_payremind', e.message); }
   if (settingBool_('dailyBriefing')) dailyBriefing_();
 }
 
@@ -4057,6 +4069,39 @@ function dueTodayAlerts_() {
     } catch (e) { log_('job_due', row.orderNo + ' ' + e.message); }
   });
   if (sent) log_('due_today', today + ' ' + sent + '건');
+  return sent;
+}
+
+/* ------------------------------------------------------------------ 결제 안내(2026-12-14 구매 전환 개선) */
+// 주문서는 냈는데 결제하지 않은 주문(결제 대기, 결제 확인 요청 없음)에 다음 날 아침 결제 링크를 한 번 더 보낸다.
+// 새 트리거 없이 아침 알림(dailyDigest) 때 같이 돌고, 주문 시트는 같은 실행에서 이미 읽은 것을 다시 쓴다.
+// 주문서를 낸 지 10시간이 안 됐으면 다음 날로 미루고, 7일이 지난 주문에는 보내지 않는다. 주문마다 한 번만(payRemindedAt).
+// 설정 payReminder를 끄면 보내지 않는다.
+var PAY_REMIND_MIN_HOURS = 10;
+var PAY_REMIND_MAX_DAYS = 7;
+function payReminders_() {
+  if (!settingBool_('payReminder')) return 0;
+  var now = now_(), sent = 0;
+  allOrders_().forEach(function (row) {
+    if (row.status !== 'pending_payment' || row.payStatus !== 'unpaid' || Number(row.paidAmount) > 0 || !row.email || row.deletedState) return;
+    var c = toDate_(row.createdAt);
+    if (!c) return;
+    var hours = (now.getTime() - c.getTime()) / 3600000;
+    if (hours < PAY_REMIND_MIN_HOURS || hours > PAY_REMIND_MAX_DAYS * 24) return;
+    try {
+      var o = findOrder_(row.orderNo);
+      if (!o || o.status !== 'pending_payment' || o.payStatus !== 'unpaid') return;
+      if (paymentsFor_(o.orderNo).some(function (p) { return p.status === 'claimed'; })) return;
+      var data = orderData_(o);
+      if (data.payRemindedAt) return;
+      data.payRemindedAt = iso_(now);
+      setOrderData_(o, data);
+      saveOrder_(o);
+      mailCustomer_(o, 'payReminder');
+      sent++;
+    } catch (e) { log_('job_payremind', row.orderNo + ' ' + e.message); }
+  });
+  if (sent) log_('pay_reminder', sent + '건');
   return sent;
 }
 

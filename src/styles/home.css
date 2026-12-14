@@ -747,3 +747,17 @@
 .lu-help-go { display: grid; gap: 8px; margin-top: 18px; }
 
 /* 맡길 일과 가격은 pages.css의 가격판(.pb)으로 옮김(2026-12-04, 서비스 페이지에서도 같이 씀) */
+
+/* 휴대폰: 첫 화면의 '논문 의뢰하기'가 위로 지나가면 아래에 고정된 의뢰 버튼(2026-12-14 구매 전환 개선).
+   맨 아래 안내(의뢰 칸)나 바닥글이 보이면 숨는다. 신청서 화면의 아래 막대(.qo-mbar)와 같은 모양 */
+.hx-mbar { display: none; }
+@media (max-width: 760px) {
+  .hx-mbar { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 45; align-items: center; justify-content: space-between; gap: 12px; padding: 10px max(16px, env(safe-area-inset-right, 0px)) calc(10px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); background: var(--paper); border-top: 1px solid var(--rule); box-shadow: 0 -8px 24px rgba(11, 22, 51, 0.08); transform: translateY(110%); visibility: hidden; transition: transform 0.22s ease, visibility 0s linear 0.22s; }
+  .hx-mbar.is-on { transform: none; visibility: visible; transition: transform 0.22s ease, visibility 0s; }
+  .hx-mbar-p { min-width: 0; }
+  .hx-mbar-p b { display: block; font-size: 19px; font-weight: 800; color: var(--ink); letter-spacing: -0.03em; }
+  .hx-mbar-p small { display: block; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hx-mbar .btn { flex: none; height: 48px; padding: 0 22px; font-size: 15.5px; font-weight: 800; }
+  body.has-hx-mbar .ft { padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
+}
+@media (prefers-reduced-motion: reduce) { .hx-mbar, .hx-mbar.is-on { transition: none; } }

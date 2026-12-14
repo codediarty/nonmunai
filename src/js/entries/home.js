@@ -386,3 +386,25 @@ initTiers({});
   };
   $$('.hx-vcard, .hx-proof2 li:first-child').forEach((el) => el.addEventListener('click', knock));
 }
+
+/* ------------------------------------------------------------ 휴대폰 아래 고정 의뢰 버튼(2026-12-14 구매 전환 개선) */
+// 첫 화면의 '논문 의뢰하기'가 화면 위로 지나가면 나타나고, 맨 아래 안내(의뢰 칸)나 바닥글이 보이면 숨는다(같은 버튼이 두 번 보이지 않게)
+{
+  const bar = $('#hxMbar');
+  const heroCta = $('.hx-cta');
+  if (bar && heroCta && 'IntersectionObserver' in window) {
+    const link = $('a', bar);
+    let pastHero = false;
+    const near = new Set();
+    const sync = () => {
+      const on = pastHero && near.size === 0;
+      bar.classList.toggle('is-on', on);
+      bar.setAttribute('aria-hidden', on ? 'false' : 'true');
+      link.tabIndex = on ? 0 : -1;
+    };
+    new IntersectionObserver(([e]) => { pastHero = !e.isIntersecting && e.boundingClientRect.top < 0; sync(); }).observe(heroCta);
+    const io = new IntersectionObserver((es) => { es.forEach((e) => (e.isIntersecting ? near.add(e.target) : near.delete(e.target))); sync(); });
+    $$('.cta-band, .ft').forEach((el) => io.observe(el));
+    document.body.classList.add('has-hx-mbar');
+  }
+}

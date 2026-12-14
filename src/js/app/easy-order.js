@@ -105,9 +105,9 @@ function reqHtml() {
     ppt: '발표 종류와 시간, 원하는 장수, 꼭 넣을 그림이나 표를 말하듯 적어 주세요. 논문이나 원고 파일을 함께 올려 주시면 좋아요.',
     custom: '무엇을 맡기고 싶은지 말하듯 적어 주세요. 연구계획서, 설문지, 통계분석 무엇이든 한 건에 같은 가격이에요. 작업이 커서 금액이 더 들 때만 시작 전에 먼저 알려 드려요.',
   }[k.v];
-  return `${head('요청사항')}
+  return `${head('요청사항<span class="req" aria-hidden="true">*</span>')}
 <p class="qo-help">${help}</p>
-<div class="field qo-req"><textarea class="textarea qo-req-ta eo-req" id="eoReq" rows="9" data-k="request" maxlength="${REQ_MAX}" aria-label="요청사항" placeholder="${esc(k.ph)}">${esc(S.request)}</textarea>
+<div class="field qo-req"><textarea class="textarea qo-req-ta eo-req" id="eoReq" rows="9" data-k="request" aria-required="true" maxlength="${REQ_MAX}" aria-label="요청사항" placeholder="${esc(k.ph)}">${esc(S.request)}</textarea>
 <p class="qo-req-foot"><span>적은 그대로 담당자에게 전달돼요. 결제 뒤에 생각난 것은 안내 메일에 답장으로 보내 주세요.</span><span class="qo-req-n num${S.request.length > REQ_MAX * 0.9 ? ' is-near' : ''}" id="eoReqN">${reqCount()}</span></p></div>`;
 }
 const reqCount = () => `${S.request.length.toLocaleString('ko-KR')} / ${REQ_MAX.toLocaleString('ko-KR')}자`;

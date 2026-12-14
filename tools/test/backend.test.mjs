@@ -1604,3 +1604,45 @@ t('간편 신청서: 논문 작성은 분량과 관계없이 99,000원(무상 �
   assert.ok(x.env.state.mails.some((m) => /아임웹 결제 확인 필요 · 49,000원/.test(m.subject)), '고르지 못했는데 운영자 알림이 없음');
   for (const v of [w2, w3]) assert.equal(x.ok('adminGetOrder', { adminToken: tok2, orderNo: v.r.orderNo }).order.payStatus, 'unpaid');
 });
+
+// ---------------------------------------------------------------- 결제 안내 메일(2026-12-14 구매 전환 개선)
+t('결제 안내: 주문서만 내고 결제하지 않은 주문에 다음 날 아침 한 번(10시간 전·결제 확인 요청·두 번째·끈 설정·7일 지난 주문은 보내지 않음)', () => {
+  const x = makeEnv({ now: '2026-12-14T15:00:00+09:00' });
+  const mk = (task, contact, due = '2026-12-21') => {
+    const q = computeQuote(DEFAULT_CATALOG, { service: 'paper', paper: easyIn(task, { due }).paper, addons: {} });
+    const r = x.ok('createOrder', { service: 'paper', input: easyIn(task, { due }), contact, pin: '4444', consents: CONSENTS, design: null, clientQuote: { total: q.total } });
+    const sub = x.ok('submitOrder', { orderNo: r.orderNo, token: r.token }).order;
+    return { r, sub };
+  };
+  const a = mk('write', CONTACT);
+  const b = mk('fix', { ...SKY });
+  // b는 결제하고 "결제를 마쳤어요"를 눌렀음(결제 확인 기다림)
+  const pay = b.sub.payments.find((p) => p.status === 'requested');
+  x.ok('claimPayment', { orderNo: b.r.orderNo, token: b.r.token, method: 'skkc', payerName: SKY.name, paymentId: pay.id });
+  // 같은 날 오후: 주문서를 낸 지 10시간이 안 돼서 보내지 않음
+  assert.equal(x.env.call('payReminders_'), 0);
+  // 다음 날 아침 8시 아침 알림 때 보냄
+  x.env.clock.advance(17 * 3600000);
+  const before = x.env.state.mails.length;
+  x.env.call('dailyDigest');
+  const sent = x.env.state.mails.slice(before).filter((m) => /결제만 하시면 바로 시작해요/.test(m.subject));
+  assert.equal(sent.length, 1, '결제 안내는 결제하지 않은 주문에만 한 통');
+  assert.ok(sent[0].to.includes(CONTACT.email) && sent[0].subject.includes(a.r.orderNo), '결제 안내 받는 사람·제목');
+  assert.ok(/checkout\/\?o=/.test(sent[0].htmlBody) && /결제하고 작업 시작하기/.test(sent[0].htmlBody), '결제 링크 버튼');
+  assert.ok(/받고 싶은 날/.test(sent[0].htmlBody) && /한 번만 보내 드려요/.test(sent[0].htmlBody), '받고 싶은 날과 한 번만 안내');
+  assert.ok(x.ok('adminGetOrder', { adminToken: x.login(), orderNo: a.r.orderNo }).order.status === 'pending_payment', '결제 안내 뒤에도 주문 상태는 그대로');
+  // 두 번째 아침: 다시 보내지 않음
+  assert.equal(x.env.call('payReminders_'), 0);
+  // 설정을 끄면 새 주문에도 보내지 않음
+  const c = mk('ppt', { ...CONTACT, email: 'third@example.com', name: '최셋' });
+  x.ok('adminSaveSettings', { adminToken: x.login(), settings: { payReminder: 'false' } });
+  x.env.clock.advance(24 * 3600000);
+  assert.equal(x.env.call('payReminders_'), 0, '끈 설정');
+  // 다시 켜면 그 주문에 보냄, 7일이 지난 주문에는 보내지 않음
+  x.ok('adminSaveSettings', { adminToken: x.login(), settings: { payReminder: 'true' } });
+  assert.equal(x.env.call('payReminders_'), 1);
+  const d = mk('custom', { ...CONTACT, email: 'fourth@example.com', name: '정넷' });
+  x.env.clock.advance(8 * 86400000);
+  assert.equal(x.env.call('payReminders_'), 0, '7일 지난 주문');
+  assert.ok(c.r.orderNo && d.r.orderNo);
+});
