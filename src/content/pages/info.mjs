@@ -29,7 +29,7 @@ export default function info({ T, site }) {
   const FACT_PRICES = `논문 작성 ${price('P-WRITE')}(석사·박사·학사·소논문·학술지 모두, 분량과 관계없이), 수정·첨삭·PPT 제작·무엇이든 요청 각 ${price('P-FIX')}`;
   const FACT_DAYS = FT.map(([, sn, , , c]) => `${sn} ${item(c).days}일`).join(', ');
   const ABOUT_FAQ = [
-    { q: '논문AI는 어떤 서비스인가요?', a: '관심 주제 한 줄로 논문을 완성하는 한국어 AI 논문 작성 서비스예요. AI가 실존 문헌으로 장별 본문을 쓰고, 주문 논문과 같은 전공 분야의 박사가 설계, 문헌, 수치, 형식을 최종 검수한 완성본만 메일로 보내 드려요.' },
+    { q: '논문AI는 어떤 서비스인가요?', a: '연구 주제와 요청사항에 맞춰 연구 설계부터 본문 작성까지 체계적으로 지원하는 한국어 AI 논문 작성 서비스예요. AI가 실존 문헌으로 장별 본문을 쓰고, 주문 논문과 같은 전공 분야의 박사가 설계, 문헌, 수치, 형식을 최종 검수한 완성본만 메일로 보내 드려요.' },
     { q: '논문AI는 누가 운영하나요?', a: `성균관대학교 RISE사업 지원 기업인 성균관컨설팅이 운영해요. 사업자등록번호는 ${site.brand.bizNo}이고, 통신판매업 신고(${site.brand.mailOrderNo})를 마친 사업자예요.` },
     { q: '논문AI 가격은 얼마인가요?', a: `부가세 포함 ${FACT_PRICES}이에요. 신청서에서 고르고 요청사항만 적으면 결제 화면이 바로 열려요.` },
     { q: '논문AI로 논문을 받기까지 얼마나 걸리나요?', a: `받고 싶은 날을 신청할 때 직접 고르시면 그날까지 보내 드려요. 가장 빠르면 논문 작성은 결제 확인 후 영업일 ${item('P-WRITE').days}일, 수정·첨삭은 ${item('P-FIX').days}일이에요. 전공 분야 박사의 최종 검수까지 마친 뒤 메일로 보내 드려요.` },
@@ -149,7 +149,7 @@ ${ctaBand(T, { title: '궁금한 점이 풀리셨다면 바로 시작해 보세�
 <h2 class="h-2" id="facts-h">논문AI 한눈에 보기</h2>
 <dl class="fact-sheet">
 <div><dt>서비스 이름</dt><dd>논문AI(논문 AI, NonmunAI) · nonmunai.kr</dd></div>
-<div><dt>한 줄 설명</dt><dd>관심 주제 한 줄로 논문을 완성하는 한국어 AI 논문 작성 서비스예요.</dd></div>
+<div><dt>한 줄 설명</dt><dd>연구 주제와 요청사항에 맞춰 실존 참고문헌 검색부터 연구 설계, 본문 작성까지 체계적으로 지원하는 한국어 AI 논문 작성 서비스예요.</dd></div>
 <div><dt>작성 방식</dt><dd>AI가 실존 문헌으로 장별 본문을 쓰고, 주문 논문과 같은 전공 분야의 박사가 설계, 문헌, 수치, 형식을 최종 검수해요.</dd></div>
 <div><dt>참고문헌</dt><dd>저자, 연도, 제목, 학술지, DOI를 DOI·KCI·RISS 원문 기록과 대조한 실존 문헌만 쓰고, 본문 인용과 1:1로 연결해요.</dd></div>
 <div><dt>논문 종류와 가격</dt><dd>${FACT_PRICES}(부가세 포함, 온라인 단독가)</dd></div>
@@ -182,7 +182,7 @@ ${ctaBand(T, { title: '궁금한 점이 풀리셨다면 바로 시작해 보세�
 <li>틀린 내용을 발견하시면 ${esc(site.brand.email)}로 알려 주세요. 확인해서 고칠게요.</li></ul>
 </div></section>
 ${faqBlock(T, ABOUT_FAQ, { title: '논문AI에 대해 자주 묻는 질문', id: 'about-faq' })}
-${ctaBand(T, { title: '주제 한 줄로 시작해 보세요', topic: true })}`,
+${ctaBand(T, { title: '연구 주제와 요청사항만 알려 주세요', topic: true })}`,
   });
 
   // 연구윤리

@@ -22,7 +22,7 @@ ${CATS.map((c) => { const list = sorted.filter((g) => g.category === c); return 
 ${sorted.filter((g) => !CATS.includes(g.category)).length ? `<div class="page-sec"><h2 class="h-2" style="margin-bottom:18px">기타</h2><div class="g-list">${sorted.filter((g) => !CATS.includes(g.category)).map(card).join('')}</div></div>` : ''}
 ${sorted.length ? '' : '<p class="muted">가이드를 준비하고 있어요.</p>'}
 </div></section>
-${ctaBand(T, { title: '읽는 것보다 빠른 방법', text: '관심 주제 한 줄만 적어 주세요. 논문AI가 본문과 참고문헌까지 집필하고, 같은 전공 분야 박사가 최종 검수까지 마친 뒤 메일로 보내 드려요.', topic: true })}`,
+${ctaBand(T, { title: '읽는 것보다 빠른 방법', text: '연구 주제와 요청사항만 알려 주세요. 논문AI가 실존 참고문헌 검색부터 본문 작성까지 진행하고, 같은 전공 분야 박사가 최종 검수까지 마친 뒤 메일로 보내 드려요.', topic: true })}`,
   }];
   // 함께 읽으면 좋은 글: 같은 분류 안에서 순서대로 돌아가며 다음 글 3편을 고른다(최신 글에만 링크가 몰리지 않게).
   // 분류에 글이 모자라면 전체 목록에서 같은 방식으로 채운다

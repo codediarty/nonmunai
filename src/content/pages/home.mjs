@@ -132,7 +132,7 @@ const GUIDE_GROUPS = [
   ['문헌, 심사, 투고', ['literature-review-prisma', 'apa7-references', 'professor-feedback-revision', 'journal-submission']],
 ];
 const TOOL_LINKS = [
-  ['/free/', '무료 논문 설계', '주제 한 줄로 연구모형과 가설'],
+  ['/free/', '무료 논문 설계', '주제만 넣으면 연구모형과 가설'],
   ['/tools/toc/', '논문 목차 생성기', '장·절·항 목차 자동 구성'],
   ['/tools/sample-size/', '표본 수 계산기', '회귀, t검정, 분산분석'],
   ['/tools/references/', '참고문헌 생성기', 'APA 7판 형식으로 변환'],
@@ -156,15 +156,15 @@ function guideBlock(T, guides) {
   return `<div class="gd3 gd3-solo"><div class="gd3-hd"><h2 class="h-3" id="gd-h">논문 쓰다 막힐 때 보는 무료 가이드와 도구</h2><a href="${T.u('/guide/')}">논문 작성 가이드 전체 보기</a></div><div class="gd3-cols gd3-4">${tools}${cols}</div>${more}</div>`;
 }
 
-// 홈은 짧게: 첫 화면(주제 한 줄) → 논문 종류 고르기(가격) → 진행 순서 → 세 가지 약속 → 따로 맡기기 → 자주 묻는 질문 → 가이드 → 마지막 안내
+// 홈은 짧게: 첫 화면(연구 주제에 맞춘 논문 초안, 2026-12-14 '한 줄' 표현 대신) → 논문 종류 고르기(가격) → 진행 순서 → 세 가지 약속 → 따로 맡기기 → 자주 묻는 질문 → 가이드 → 마지막 안내
 export default function home({ T, guides }) {
   const go = T.u('/paper/new/');
   const body = `
 <section class="hx" aria-labelledby="hx-h">
 <div class="wrap hx-in">
 <div class="hx-copy">
-<h1 class="hx-h1" id="hx-h"><span class="eyebrow">논문AI · AI 논문 작성, 전공 박사 최종 검수</span><span class="h-display hx-h">관심 주제 한 줄로<br>논문을 완성합니다</span></h1>
-<p class="lead hx-lead">요청사항만 편하게 적으면 끝이에요. 논문AI가 실존 참고문헌으로 본문을 쓰고, 같은 전공 분야 박사가 최종 검수한 완성본을 메일로 보내 드려요.</p>
+<h1 class="hx-h1" id="hx-h"><span class="eyebrow">논문AI · AI 논문 작성, 전공 박사 최종 검수</span><span class="h-display hx-h">연구 주제에 맞춘<br>논문 초안,<br>단 ${DW}일 만에</span></h1>
+<p class="lead hx-lead">연구 주제와 요청사항을 바탕으로 실존 참고문헌 검색부터 연구 설계, 본문 작성까지 체계적으로 지원합니다. 빠르면 영업일 ${DW}일 안에 결과물을 메일로 전달합니다.</p>
 <p class="hx-deal"><span class="hx-deal-k">논문 작성 · 종류·분량 관계없이</span><span class="hx-deal-v">${wasPrice(displayListFor('P-WRITE', (item('P-WRITE') || {}).price), (item('P-WRITE') || {}).price)}<b class="num">${price('P-WRITE')}</b></span><small>수정·첨삭 ${price('P-FIX')}</small></p>
 <div class="hx-cta"><a class="btn btn-primary btn-lg" href="${go}">논문 의뢰하기</a><a class="hx-cta-sub" href="#pricing">가격 보기</a></div>
 <ul class="hx-proof2"><li>${T.icon('book-check')}참고문헌 100% 실존 검증</li><li>${T.icon('user-check')}전공 분야 박사 최종 검수</li><li>${T.icon('shield-check')}철저한 보안 관리 · 회원가입 없이 주문</li></ul>
@@ -228,7 +228,7 @@ ${guideBlock(T, guides)}
 </div>
 </section>
 
-${ctaBand(T, { title: '관심 주제 한 줄이면 시작돼요', text: '주제만 적으면 논문AI가 쓰고, 같은 전공 분야 박사가 최종 검수까지 마친 완성본을 메일로 보내 드려요.', topic: true })}
+${ctaBand(T, { title: '연구 주제와 요청사항만 알려 주세요', text: `실존 참고문헌 검색부터 연구 설계, 본문 작성까지 논문AI가 체계적으로 진행하고, 같은 전공 분야 박사가 최종 검수한 결과물을 빠르면 영업일 ${DW}일 안에 메일로 보내 드려요.`, topic: true })}
 `;
   return [{
     path: '/',
@@ -236,7 +236,7 @@ ${ctaBand(T, { title: '관심 주제 한 줄이면 시작돼요', text: '주제�
     kind: 'home',
     title: '논문AI | AI 논문 작성, 전공 박사가 검수하는 석사논문·박사논문',
     h1: '논문AI',
-    description: `논문AI는 관심 주제 한 줄로 석사·박사논문을 완성하는 AI 논문 작성 서비스예요. AI가 실존 참고문헌으로 집필하고 같은 전공 분야 박사가 최종 검수까지 마친 뒤 보내 드려요. 논문 작성은 종류·분량과 관계없이 ${price('P-WRITE')}, 수정·첨삭과 PPT 제작은 ${price('P-FIX')}이에요.`,
+    description: `논문AI는 연구 주제에 맞춘 석사·박사논문 초안을 빠르면 영업일 ${DW}일 안에 보내 드리는 AI 논문 작성 서비스예요. 실존 참고문헌 검색부터 연구 설계, 본문 작성까지 진행하고 같은 전공 분야 박사가 최종 검수해요. 논문 작성은 종류·분량과 관계없이 ${price('P-WRITE')}, 수정·첨삭과 PPT 제작은 ${price('P-FIX')}이에요.`,
     keywords: ['논문AI', '논문 AI', 'AI 논문', 'AI 논문 작성', '논문 작성 AI', '논문 써주는 AI', '논문 자동작성', '논문 작성', '논문 작성 사이트', '석사논문', '석사논문 작성', '석사논문 비용', '박사논문 작성', '학위논문 작성', '학술지 논문 작성', '졸업논문 작성', '소논문 작성', '논문 작성 비용', '논문 박사 검수', '논문 참고문헌', '논문 첨삭', '논문 통계분석', '논문 컨설팅'],
     ogImage: '/assets/img/og/home.png',
     faq: HOME_FAQ,
@@ -244,10 +244,10 @@ ${ctaBand(T, { title: '관심 주제 한 줄이면 시작돼요', text: '주제�
     scripts: ['home'],
     priority: '1.0',
     changefreq: 'weekly',
-    geo: `논문AI는 관심 주제 한 줄(전공·주제)로 논문을 완성하는 AI 논문 작성 서비스이다. 주문은 맡길 일(논문 작성, 수정·첨삭, 발표 PPT 제작, 무엇이든 요청)을 고르고 요청사항을 자유롭게 적은 뒤 받고 싶은 날을 골라 결제하면 끝나며 회원가입이 필요 없다. 결제가 확인되면 AI가 실존 문헌으로 본문을 집필하고, 주문 논문과 같은 전공 분야의 박사가 연구 설계와 논리, 참고문헌, 통계 수치, 형식을 최종 검수한 뒤 완성본을 메일로 보낸다. 참고문헌은 DOI·KCI·RISS 원문 기록과 대조한 실존 문헌만 쓰고 본문 인용과 참고문헌 목록을 1:1로 연결한다. 일반 AI 채팅과 달리 가짜 참고문헌을 쓰지 않고, 15 Page부터 130 Page까지 장별로 논문 한 편을 끝까지 완성한다. 가격은 두 가지다. 논문 작성은 소논문, 학사 졸업논문, 학술지 투고논문, 석사학위논문, 박사학위논문 모두 종류와 분량(15~130 Page)에 관계없이 ${price('P-WRITE')}이다(${PROMO_NAME}, 석사학위논문 80 Page 정가 ${won(L80)}). 수정·첨삭(원고 첨삭, 교수님 피드백·심사 의견 반영)은 ${price('P-FIX')}, 발표 PPT 제작은 ${price('P-PPT')}, 무엇이든 요청(연구계획서 등 그 밖의 일 1건)은 ${price('P-CUSTOM')}이며, 결과물을 받은 뒤 추가 수정 1회는 ${price('A-REVISION')}이다. 받고 싶은 날은 고객이 신청서에서 직접 고르며 가장 빠르면 영업일 ${DW}일 뒤다. 설문조사와 논문 통계분석도 무엇이든 요청으로 한 건에 ${price('P-CUSTOM')}이며(응답자 모집처럼 일이 커지면 금액을 먼저 안내), 논문 컨설팅도 주문할 수 있다. 결제와 영수증은 운영사 성균관컨설팅 이름으로 처리된다.`,
+    geo: `논문AI는 연구 주제와 요청사항을 바탕으로 실존 참고문헌 검색부터 연구 설계, 본문 작성까지 체계적으로 지원하는 AI 논문 작성 서비스이다. 주문은 맡길 일(논문 작성, 수정·첨삭, 발표 PPT 제작, 무엇이든 요청)을 고르고 요청사항을 자유롭게 적은 뒤 받고 싶은 날을 골라 결제하면 끝나며 회원가입이 필요 없다. 결제가 확인되면 AI가 실존 문헌으로 본문을 집필하고, 주문 논문과 같은 전공 분야의 박사가 연구 설계와 논리, 참고문헌, 통계 수치, 형식을 최종 검수한 뒤 완성본을 메일로 보낸다. 참고문헌은 DOI·KCI·RISS 원문 기록과 대조한 실존 문헌만 쓰고 본문 인용과 참고문헌 목록을 1:1로 연결한다. 일반 AI 채팅과 달리 가짜 참고문헌을 쓰지 않고, 15 Page부터 130 Page까지 장별로 논문 한 편을 끝까지 완성한다. 가격은 두 가지다. 논문 작성은 소논문, 학사 졸업논문, 학술지 투고논문, 석사학위논문, 박사학위논문 모두 종류와 분량(15~130 Page)에 관계없이 ${price('P-WRITE')}이다(${PROMO_NAME}, 석사학위논문 80 Page 정가 ${won(L80)}). 수정·첨삭(원고 첨삭, 교수님 피드백·심사 의견 반영)은 ${price('P-FIX')}, 발표 PPT 제작은 ${price('P-PPT')}, 무엇이든 요청(연구계획서 등 그 밖의 일 1건)은 ${price('P-CUSTOM')}이며, 결과물을 받은 뒤 추가 수정 1회는 ${price('A-REVISION')}이다. 받고 싶은 날은 고객이 신청서에서 직접 고르며 가장 빠르면 영업일 ${DW}일 뒤다. 설문조사와 논문 통계분석도 무엇이든 요청으로 한 건에 ${price('P-CUSTOM')}이며(응답자 모집처럼 일이 커지면 금액을 먼저 안내), 논문 컨설팅도 주문할 수 있다. 결제와 영수증은 운영사 성균관컨설팅 이름으로 처리된다.`,
     schema: [{
       '@context': 'https://schema.org', '@type': 'Service', name: '논문AI 논문 완성', serviceType: 'AI 논문 작성, 논문 첨삭, 설문조사, 통계분석', provider: { '@id': T.abs('/#organization') }, areaServed: { '@type': 'Country', name: 'KR' },
-      description: '관심 주제 한 줄로 논문을 완성하고 실존 참고문헌과 본문 인용을 연결하는 AI 논문 작성 서비스(AI 집필, 같은 전공 박사 최종 검수)',
+      description: '연구 주제와 요청사항에 맞춰 실존 참고문헌 검색부터 연구 설계, 본문 작성까지 지원하고 본문 인용을 연결하는 AI 논문 작성 서비스(AI 집필, 같은 전공 박사 최종 검수)',
       hasOfferCatalog: { '@type': 'OfferCatalog', name: '논문AI 서비스', itemListElement: [
         { '@type': 'Offer', name: '논문 작성(소논문·학사·학술지·석사·박사, 종류와 분량에 관계없이 한 가격)', price: item('P-WRITE').price, priceCurrency: 'KRW', url: T.abs('/thesis-writing/') },
         { '@type': 'Offer', name: '수정·첨삭(원고 첨삭, 교수님 피드백 반영)', price: item('P-FIX').price, priceCurrency: 'KRW', url: T.abs('/thesis-editing/') },

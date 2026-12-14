@@ -10,7 +10,7 @@ export function esc(s) {
 export const NAV = [
   {
     label: '논문 자동작성', href: '/ai-thesis/', children: [
-      { label: '논문 자동작성', href: '/ai-thesis/', desc: '관심 주제 한 줄로 논문 완성' },
+      { label: '논문 자동작성', href: '/ai-thesis/', desc: '실존 문헌으로 연구 설계부터 본문까지' },
       { label: '논문 작성 지원', href: '/thesis-writing/', desc: '주제부터 장별 원고까지' },
       { label: '석사학위논문', href: '/master-thesis/', desc: '80 Page · 전공 박사 최종 검수' },
       { label: '박사학위논문', href: '/dissertation/', desc: '130 Page · 전공 박사 최종 검수' },
@@ -86,7 +86,7 @@ export function createTemplates({ site, root, assetVersion }) {
     if (page.chrome === 'admin') return '';
     const col = (title, links) => `<div class="ft-col"><h2 class="ft-h">${esc(title)}</h2><ul>${links.map(([l, h]) => `<li><a href="${u(h)}">${esc(l)}</a></li>`).join('')}</ul></div>`;
     return `<footer class="ft"><div class="wrap">
-<div class="ft-top"><div class="ft-brand">${logo('logo logo-ft')}<p>관심 주제 한 줄로 논문을 완성하고, 같은 전공 분야의 박사가 최종 검수까지 마친 뒤 보내 드리는 AI 논문 서비스예요. 첨삭, 설문조사, 통계분석도 한 번에 맡길 수 있어요.</p><p class="ft-secure">${icon('shield-check')}<span>철저한 보안 관리 · 전달 후 자료 자동 삭제</span></p></div>
+<div class="ft-top"><div class="ft-brand">${logo('logo logo-ft')}<p>연구 주제와 요청사항에 맞춰 실존 참고문헌 검색부터 연구 설계, 본문 작성까지 체계적으로 지원하고, 같은 전공 분야의 박사가 최종 검수까지 마친 뒤 보내 드리는 AI 논문 서비스예요. 첨삭, 설문조사, 통계분석도 한 번에 맡길 수 있어요.</p><p class="ft-secure">${icon('shield-check')}<span>철저한 보안 관리 · 전달 후 자료 자동 삭제</span></p></div>
 <div class="ft-cols">${col('논문 작성', [['AI 논문 자동작성', '/ai-thesis/'], ['석사학위논문', '/master-thesis/'], ['박사학위논문', '/dissertation/'], ['학술지 논문', '/journal-paper/'], ['연구계획서', '/research-proposal/'], ['논문 작성 지원', '/thesis-writing/']])}
 ${col('논문 지원', [['논문 첨삭·교정', '/thesis-editing/'], ['교수님 피드백 반영', '/professor-feedback/'], ['논문 컨설팅', '/consulting/'], ['설문조사', '/survey/'], ['통계분석', '/statistics/'], ['가격 안내', '/pricing/']])}
 ${col('무료 도구·가이드', [['무료 도구 모음', '/tools/'], ['무료 논문 설계', '/free/'], ['논문 목차 생성기', '/tools/toc/'], ['표본 수 계산기', '/tools/sample-size/'], ['참고문헌 생성기', '/tools/references/'], ['논문 작성 가이드', '/guide/']])}
@@ -117,8 +117,8 @@ ${col('고객 지원', [['주문 조회', '/orders/'], ['요금 결제', '/pay/'
     parentOrganization: { '@type': 'Organization', name: site.brand.operator, url: site.brand.operatorUrl, ...(site.brand.bizNo ? { taxID: site.brand.bizNo } : {}) },
     contactPoint: { '@type': 'ContactPoint', contactType: 'customer support', email: site.brand.email, ...(site.brand.phone ? { telephone: site.brand.phone } : {}), areaServed: 'KR', availableLanguage: ['ko'] },
     // AI 검색·답변 엔진이 '논문AI가 무엇인지' 한 번에 알 수 있게 쓰는 기본 설명(사이트의 사실과 같아야 한다)
-    description: '관심 주제 한 줄로 논문을 완성하는 한국어 AI 논문 작성 서비스. AI가 실존 문헌으로 집필하고, 주문 논문과 같은 전공 분야의 박사가 최종 검수한 완성본을 보낸다. 운영사는 성균관컨설팅.',
-    slogan: '관심 주제 한 줄로 논문을 완성합니다',
+    description: '연구 주제와 요청사항에 맞춰 실존 참고문헌 검색부터 연구 설계, 본문 작성까지 지원하는 한국어 AI 논문 작성 서비스. AI가 실존 문헌으로 집필하고, 주문 논문과 같은 전공 분야의 박사가 최종 검수한 완성본을 보낸다. 운영사는 성균관컨설팅.',
+    slogan: '연구 주제에 맞춘 논문 초안, 단 3일 만에',
     areaServed: { '@type': 'Country', name: '대한민국' },
     knowsAbout: ['AI 논문 작성', '논문 자동작성', '석사학위논문', '박사학위논문', '학술지 투고논문', '학사 졸업논문', '연구계획서', '논문 첨삭·교정', '교수님 피드백 반영', '논문 설문조사', '논문 통계분석', 'SPSS', 'APA 7판 참고문헌'],
   };
