@@ -191,6 +191,28 @@ t('주문 흐름: 제출 → 결제 완료 알림 → 작성·분석 진행 → 
   assert.equal(rv.revisions.allowed, 1);
 });
 
+// 수정본 예정일(2026-12-23): 처음 예정일보다 늦게 들어온 수정 요청이 관리자 화면에 '예정일 지남'으로 뜨던 문제
+t('수정 요청: 처음 예정일이 아니라 요청일부터 영업일 3일 뒤를 수정본 예정일로 잡고, 옛 예정일로 지남을 세지 않음', () => {
+  const x = makeEnv({ now: '2026-12-07T00:13:00+09:00' });
+  const r = paperOrder(x);
+  const auth = { orderNo: r.orderNo, token: r.token };
+  x.ok('submitOrder', auth);
+  x.ok('adminConfirmPayment', { adminToken: x.login(), orderNo: r.orderNo });
+  const first = x.ok('getOrder', auth).order.eta;
+  x.ok('adminUploadResult', { adminToken: x.login(), orderNo: r.orderNo, name: '결과물.docx', mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', data: DOCX });
+  x.ok('adminUpdateStatus', { adminToken: x.login(), orderNo: r.orderNo, status: 'delivered' });
+  // 처음 예정일이 지난 뒤(12/23 수요일 새벽)에 수정 요청
+  x.env.clock.set('2026-12-23T04:48:00+09:00');
+  const rv = x.ok('addMessage', { ...auth, type: 'revision', text: '목차를 고쳐 주세요.' }).order;
+  assert.ok(first < '2026-12-23', '처음 예정일은 요청일보다 앞');
+  assert.equal(rv.status, 'revision');
+  assert.equal(rv.eta, '2026-12-29', '12/23(수)부터 영업일 3일 뒤(12/24, 성탄절 쉬고 12/28, 12/29)');
+  const d = x.ok('adminDashboard', { adminToken: x.login() });
+  assert.equal(d.counts.overdue, 0, '수정 요청 직후에는 예정일 지남이 아님');
+  const h = x.ok('getOrder', auth).order.timeline.map((e) => e.message).join(' ');
+  assert.ok(/12월 29일\(화\)까지 다시 전달/.test(h), '고객 안내에 수정본 예정일');
+});
+
 t('수정 요청은 전달 후 30일까지만', () => {
   const x = makeEnv();
   const r = paperOrder(x);
@@ -204,6 +226,49 @@ t('수정 요청은 전달 후 30일까지만', () => {
   assert.equal(o.allow.revision, false);
   x.fail('addMessage', { ...auth, type: 'revision', text: '수정해 주세요' }, 'forbidden');
   x.ok('addMessage', { ...auth, type: 'question', text: '문의드립니다' });
+});
+
+t('수정 유료화(2026-12-23): 12/24부터 접수한 주문은 추가 수정을 결제해야 수정 요청을 받고, 12/23까지 접수한 주문은 포함된 1회를 그대로 씀', () => {
+  const x = makeEnv({ now: '2026-12-23T23:30:00+09:00' });
+  const token = x.login();
+  x.ok('adminSaveSettings', { adminToken: token, settings: { skkcProducts: JSON.stringify({ 'A-REVISION': 'https://skkc.co.kr/shop_view/?idx=138' }) } });
+  const old = paperOrder(x);
+  const oldAuth = { orderNo: old.orderNo, token: old.token };
+  x.ok('submitOrder', oldAuth);
+  x.ok('adminConfirmPayment', { adminToken: token, orderNo: old.orderNo });
+  x.env.clock.set('2026-12-24T10:00:00+09:00');
+  const auth = bachelorOrder(x);
+  x.ok('claimPayment', { ...auth, method: 'skkc', payerName: SKY.name });
+  x.ok('adminConfirmPayment', { adminToken: token, orderNo: auth.orderNo });
+  x.ok('adminUploadResult', { adminToken: token, orderNo: auth.orderNo, name: '졸업논문.docx', mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', data: DOCX });
+  const n = x.env.state.mails.length;
+  x.ok('adminUpdateStatus', { adminToken: token, orderNo: auth.orderNo, status: 'delivered', attach: false });
+  const m = x.env.state.mails.slice(n).find((v) => v.to === SKY.email);
+  assert.ok(m.htmlBody.includes('추가 수정(1회 <b>49,000원</b>)으로 맡기실 수 있어요'), '전달 메일에 추가 수정 안내가 없음');
+  assert.ok(m.htmlBody.includes('추가 수정 결제하기(49,000원)'), '전달 메일에 추가 수정 결제 버튼이 없음');
+  let o = x.ok('getOrder', auth).order;
+  assert.equal(o.revisions.allowed, 0, '12/24 주문에 수정이 포함됨');
+  assert.equal(o.allow.revision, true);
+  x.fail('addMessage', { ...auth, type: 'revision', text: '표 1을 고쳐 주세요.' }, 'revision_unpaid');
+  assert.equal(x.ok('getOrder', auth).order.status, 'delivered', '결제하지 않은 수정 요청으로 상태가 바뀜');
+  // 추가 수정을 결제하면(아임웹 결제 완료 메일) 1회가 더해지고 바로 수정 요청을 받음
+  x.env.call('installMailIn');
+  x.env.clock.advance(60 * 60000);
+  x.env.gmail.receive(imwebMail({ no: '202612240000031', name: '박하늘', at: '2026-12-24 11:00', items: [['[논문AI] 추가 수정 1회', 1]], total: 49000, method: '카카오페이' }));
+  x.env.clock.advance(5 * 60000);
+  assert.equal(x.env.call('mailInJob').paid, 1);
+  o = x.ok('getOrder', auth).order;
+  assert.equal(o.revisions.allowed, 1, '결제한 추가 수정이 더해지지 않음');
+  const rv = x.ok('addMessage', { ...auth, type: 'revision', text: '표 1을 고쳐 주세요.' }).order;
+  assert.equal(rv.status, 'revision');
+  // 12/23에 접수한 주문은 결제 당시 약관대로 수정 1회 포함
+  x.ok('adminUploadResult', { adminToken: token, orderNo: old.orderNo, name: '결과물.docx', mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', data: DOCX });
+  x.ok('adminUpdateStatus', { adminToken: token, orderNo: old.orderNo, status: 'delivered', attach: false });
+  assert.equal(x.ok('getOrder', oldAuth).order.revisions.allowed, 1, '12/23 주문의 포함된 수정이 사라짐');
+  assert.equal(x.ok('addMessage', { ...oldAuth, type: 'revision', text: '목차를 고쳐 주세요.' }).order.status, 'revision');
+  // 설정을 비우면 예전처럼 모든 주문에 수정 1회 포함
+  x.ok('adminSaveSettings', { adminToken: token, settings: { revisionIncludedBefore: '' } });
+  assert.equal(x.ok('getOrder', auth).order.revisions.allowed, 2);
 });
 
 t('견적형 주문: 결제 불가 → 관리자 견적 확정 → 결제 대기', () => {
@@ -583,6 +648,43 @@ t('대기열에 쌓인 운영자 알림도 보낼 때 답장 주소(고객)를 �
   assert.ok(sent, '대기열 운영자 알림이 발송되지 않음');
   assert.equal(sent.replyTo, CONTACT.email);
   assert.ok(!sent.htmlBody.includes('nm-reply'), '답장 주소 표시가 본문에 남음');
+});
+
+t('작업 착수 안내(2026-12-23): 결제 확인 뒤 1시간 45분이 지나면 매시간 작업이 한 번만 보내고, 하루 넘은 주문·끈 설정에는 보내지 않음', () => {
+  const x = makeEnv({ now: '2026-12-23T10:00:00+09:00' });
+  const token = x.login();
+  const r = paperOrder(x);
+  const auth = { orderNo: r.orderNo, token: r.token };
+  x.ok('submitOrder', auth);
+  x.ok('adminConfirmPayment', { adminToken: token, orderNo: r.orderNo });
+  const kick = (from) => x.env.state.mails.slice(from).filter((m) => m.to === CONTACT.email && /작업에 착수했어요/.test(m.subject));
+  let n = x.env.state.mails.length;
+  x.env.clock.advance(60 * 60000);
+  x.env.call('hourlyJob');
+  assert.equal(kick(n).length, 0, '1시간 만에 착수 안내가 감');
+  x.env.clock.advance(60 * 60000);
+  x.env.call('hourlyJob');
+  const m = kick(n);
+  assert.equal(m.length, 1, '2시간 뒤 착수 안내가 한 통이 아님');
+  assert.ok(m[0].htmlBody.includes('담당 연구진이 배정되어 작업을 시작했어요'));
+  assert.ok(m[0].htmlBody.includes('예상 전달일은'), '예상 전달일 안내가 없음');
+  x.env.clock.advance(60 * 60000);
+  x.env.call('hourlyJob');
+  assert.equal(kick(n).length, 1, '착수 안내를 또 보냄');
+  // 끈 설정
+  x.ok('adminSaveSettings', { adminToken: x.login(), settings: { kickoffMail: 'false' } });
+  const r2 = paperOrder(x);
+  x.ok('submitOrder', { orderNo: r2.orderNo, token: r2.token });
+  x.ok('adminConfirmPayment', { adminToken: x.login(), orderNo: r2.orderNo });
+  n = x.env.state.mails.length;
+  x.env.clock.advance(2 * 60 * 60000);
+  x.env.call('hourlyJob');
+  assert.equal(kick(n).length, 0, '끈 설정인데 착수 안내를 보냄');
+  // 결제한 지 하루가 넘은 주문에는 켜도 보내지 않음
+  x.ok('adminSaveSettings', { adminToken: x.login(), settings: { kickoffMail: 'true' } });
+  x.env.clock.advance(25 * 60 * 60000);
+  x.env.call('hourlyJob');
+  assert.equal(kick(n).length, 0, '하루 넘은 주문에 착수 안내를 보냄');
 });
 
 t('메일 할당량이 바닥나면 대기열에 쌓았다가 다음 날 보냄', () => {
@@ -1490,7 +1592,7 @@ t('아임웹 결제 메일 읽기: 항목·수량·금액·여러 줄 형식', (
   assert.deepEqual(parse('[1] 주문에 대한 결제가 완료되었습니다.', '결제정보 59,000원').items, []);
 });
 
-t('전달 메일: 보낸 파일 목록(첨부 안 해도), 남은 무상 수정과 수정 기한, 추가 수정 결제 버튼', () => {
+t('전달 메일: 보낸 파일 목록(첨부 안 해도), 남은 수정과 수정 기한, 추가 수정 결제 버튼', () => {
   const x = makeEnv({ now: '2026-12-04T15:00:00+09:00' });
   const token = x.login();
   x.ok('adminSaveSettings', { adminToken: token, settings: { skkcProducts: JSON.stringify({ 'A-REVISION': 'https://skkc.co.kr/shop_view/?idx=138' }) } });
@@ -1502,13 +1604,14 @@ t('전달 메일: 보낸 파일 목록(첨부 안 해도), 남은 무상 수정�
   let n = x.env.state.mails.length;
   x.ok('adminUpdateStatus', { adminToken: token, orderNo: auth.orderNo, status: 'delivered', attach: false });
   let m = x.env.state.mails.slice(n).find((v) => v.to === SKY.email);
-  for (const s of ['파일 3개', '졸업논문_최종본.docx', '목차.docx', '참고문헌.docx', '무상 수정이 <b>1회</b> 남아 있어요', '1월 3일(일)</b>까지', '추가 수정 1회를 <b>49,000원</b>', 'https://skkc.co.kr/shop_view/?idx=138', '추가 수정 결제하기(49,000원)']) assert.ok(m.htmlBody.includes(s), `전달 메일에 '${s}' 없음`);
-  // 무상 수정을 다 쓰면 '모두 쓰셨어요'
+  for (const s of ['파일 3개', '졸업논문_최종본.docx', '목차.docx', '참고문헌.docx', '수정 요청이 <b>1회</b> 남아 있어요', '1월 3일(일)</b>까지', '추가 수정 1회를 <b>49,000원</b>', 'https://skkc.co.kr/shop_view/?idx=138', '추가 수정 결제하기(49,000원)']) assert.ok(m.htmlBody.includes(s), `전달 메일에 '${s}' 없음`);
+  // 포함된 수정을 다 쓰면 추가 수정 결제 안내(2026-12-23 수정 유료화)
   x.ok('addMessage', { ...auth, type: 'revision', text: '표 1을 고쳐 주세요.' });
   n = x.env.state.mails.length;
   x.ok('adminUpdateStatus', { adminToken: token, orderNo: auth.orderNo, status: 'delivered', attach: false });
   m = x.env.state.mails.slice(n).find((v) => v.to === SKY.email);
-  assert.ok(m.htmlBody.includes('포함된 무상 수정을 모두 쓰셨어요'), '남은 수정 0회 안내가 없음');
+  assert.ok(m.htmlBody.includes('추가 수정(1회 <b>49,000원</b>)으로 맡기실 수 있어요'), '남은 수정 0회 안내가 없음');
+  assert.ok(!m.htmlBody.includes('무상 수정'), '무상 수정이라는 말이 남음');
 });
 
 t('메일 자동 붙이기: 이미 붙인 메일을 운영자가 첨부와 함께 다시 전달하면 본문은 그대로 두고 첨부만 고객 자료에 저장', () => {

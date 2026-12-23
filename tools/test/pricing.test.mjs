@@ -132,7 +132,7 @@ t('논문 첨삭 세 단계: 기본 교정·심화 첨삭·완성도 보완(2026
     assert.ok(a.total < b.total && b.total < c.total, t);
     assert.ok(b.includes.some((x) => /AI 문체/.test(x)) && !a.includes.some((x) => /AI 문체/.test(x)), t);
     assert.ok(c.includes.some((x) => /보완 집필/.test(x)) && !b.includes.some((x) => /보완 집필/.test(x)), t);
-    assert.ok(c.includes.includes('수정 1회'));
+    assert.ok(!c.includes.includes('수정 1회'), '수정은 2026-12-23부터 추가 수정으로 따로 결제');
   }
   assert.equal(editLevelOfCode('P-MASTER-EDIT3').id, 'complete');
   assert.equal(editLevelOfCode('P-MASTER-EDIT').id, 'basic');

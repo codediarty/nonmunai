@@ -182,6 +182,36 @@ function dueTodayAlerts_() {
 // 설정 payReminder를 끄면 보내지 않는다.
 var PAY_REMIND_MIN_HOURS = 10;
 var PAY_REMIND_MAX_DAYS = 7;
+// 작업 착수 안내(2026-12-23 운영자 요청 '접수하면 작업 착수했다고 2시간 뒤 메일도 보내줘'): 결제가 확인되고 1시간 45분이 지난
+// 진행 중 주문에 한 번 보낸다(매시간 작업이라 실제로는 결제 뒤 2시간 안팎). 결제한 지 하루가 넘은 주문에는 보내지 않는다
+var KICKOFF_MIN_MINUTES = 105, KICKOFF_MAX_HOURS = 26;
+var KICKOFF_STATUSES = ['received', 'checking', 'preparing', 'in_progress'];
+function kickoffMails_() {
+  if (!settingBool_('kickoffMail')) return 0;
+  var now = now_(), sent = 0;
+  allOrders_().forEach(function (row) {
+    if (KICKOFF_STATUSES.indexOf(row.status) < 0 || !row.email || row.deletedState) return;
+    var paid = toDate_(row.paidAt);
+    if (!paid) return;
+    var minutes = (now.getTime() - paid.getTime()) / 60000;
+    if (minutes < KICKOFF_MIN_MINUTES || minutes > KICKOFF_MAX_HOURS * 60) return;
+    try {
+      var o = findOrder_(row.orderNo);
+      if (!o || KICKOFF_STATUSES.indexOf(o.status) < 0) return;
+      var data = orderData_(o);
+      if (data.kickoffAt) return;
+      data.kickoffAt = iso_(now);
+      setOrderData_(o, data);
+      saveOrder_(o);
+      mailCustomer_(o, 'kickoff');
+      addHistory_(o.orderNo, '', '', 'system', '작업 착수 안내 메일 발송');
+      sent++;
+    } catch (e) { log_('job_kickoff', row.orderNo + ' ' + e.message); }
+  });
+  if (sent) log_('kickoff', sent + '건');
+  return sent;
+}
+
 function payReminders_() {
   if (!settingBool_('payReminder')) return 0;
   var now = now_(), sent = 0;
@@ -238,6 +268,7 @@ function dailyBriefing_() {
 function hourlyJob() {
   invalidate_(); __settings = null;
   try { processMailQueue_(); } catch (e) { log_('job_mail', e.message); }
+  try { kickoffMails_(); } catch (e) { log_('job_kickoff', e.message); }
   var today = ymd_(now_());
   if (prop_('LAST_MAINT') === today) return;
   props_().setProperty('LAST_MAINT', today);

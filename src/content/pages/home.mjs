@@ -13,7 +13,7 @@ const DW = (item('P-WRITE') || {}).days || 3;
 
 export const HOME_FAQ = FAQ_TOP;
 // 예전 이름으로 가져가는 곳을 위해 남겨 둔다(자주 묻는 질문 페이지는 faq.mjs를 직접 쓴다)
-export const SUPPORT_FAQ = ALL_FAQ.filter((f) => /수정은 몇 번|자료와 개인정보/.test(f.q));
+export const SUPPORT_FAQ = ALL_FAQ.filter((f) => /수정도 맡길 수|자료와 개인정보/.test(f.q));
 export { DEMO_PROMPT, DEMO_TITLE };
 
 // 히어로 예시 논문의 참고문헌: 모두 실존 문헌(Crossref에서 저자·연도·제목·학술지·권호·쪽·DOI 확인), APA 7판 목록 순서

@@ -1571,7 +1571,8 @@ async function tests() {
     ok(!r.ok, '전달 전 결과물을 고객 권한으로 내려받을 수 있음');
   });
   await check(33, '수정 진행 중 새로 올린 수정본은 다시 전달하기 전까지 고객에게 보이지 않음', async () => {
-    const x = await deliveredOrder({ input: paperIn() }, { name: 'E2E_1차본.docx' });
+    // 2026-12-24부터 수정은 결제한 추가 수정만큼만 받으므로 추가 수정 1회를 함께 결제한 주문으로
+    const x = await deliveredOrder({ input: paperIn({ addons: { revisions: 1 } }) }, { name: 'E2E_1차본.docx' });
     // 에뮬레이터 시계는 저절로 흐르지 않으므로, 전달 뒤 수정 요청·수정본 업로드까지 시간이 흐른 것을 2분 앞당겨 재현한다
     await clock(2 / 1440);
     await api('addMessage', { orderNo: x.orderNo, token: x.token, type: 'revision', text: 'E2E 수정 요청: 2장 보강' });
@@ -2948,7 +2949,8 @@ h.getElementById('pay').addEventListener('click', function () { setTimeout(funct
     ok(String(o.eta || '').startsWith(want), `전달 예정일이 받고 싶은 날이 아님: ${o.eta}`);
     eq(o.input.common.request, req, '요청사항 전문');
     eq(o.files.customer.map((f) => f.name), ['E2E_간편_양식.docx'], '올린 파일');
-    eq(o.revisions.allowed, 1, '논문 작성의 무상 수정');
+    // 수정 유료화(2026-12-23): 2026-12-24부터 접수한 주문에는 수정이 들어 있지 않음(그 전 주문은 수정 1회 포함)
+    eq(o.revisions.allowed, new Date(o.createdAt) < new Date('2026-12-24T00:00:00+09:00') ? 1 : 0, '논문 작성의 수정 포함 여부');
   })));
   await check(47, '간편 신청서: 무엇이든 요청도 49,000원(분량 없음), 서비스 페이지에서 온 작업·논문 종류는 고를 일과 요청사항 첫 줄로', async () => withCtx({}, async (p) => {
     await p.goto(`${BASE}/paper/new/?task=edit&type=bachelor`);

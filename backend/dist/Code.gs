@@ -76,6 +76,8 @@ var DEFAULT_SETTINGS = {
   holidays: ['2026-12-25,2027-01-01,2027-02-16,2027-02-17,2027-02-18,2027-03-01', '쉬는 날(예정일 계산에서 제외)'],
   retentionDays: ['90', '전달 완료 후 파일 보관 일수(지나면 자동 삭제)'],
   revisionDays: ['30', '전달 후 수정 요청을 받는 일수'],
+  revisionTurnDays: ['3', '수정 요청을 받으면 수정본 예정일을 요청일부터 영업일 며칠 뒤로 잡을지'],
+  revisionIncludedBefore: ['2026-12-24', '이 날짜(YYYY-MM-DD) 전에 접수한 주문만 결제 당시 약관대로 수정 1회 포함. 이날부터 접수한 주문의 수정은 모두 추가 수정을 결제한 만큼만 요청 가능(비우면 예전처럼 모든 주문에 수정 1회 포함)'],
   easyPages: ['15,20,30,50,80,100,130', '간편 신청서에서 고를 수 있는 논문 분량(Page, 쉼표로 구분). 금액은 분량과 관계없이 같음'],
   draftExpireDays: ['3', '제출하지 않은 작성 중 주문 자동 정리 일수'],
   unpaidExpireDays: ['30', '결제하지 않은 주문 자동 취소 일수'],
@@ -84,6 +86,7 @@ var DEFAULT_SETTINGS = {
   dailyBriefing: ['false', '매일 아침 "오늘의 작업" 브리핑 메일도 보내기(끄면 주문할 때와 전달 예정일에만 메일)'],
   notifyStatusMail: ['true', '상태가 바뀌면 고객에게 메일 보내기'],
   payReminder: ['true', '주문서만 내고 결제하지 않은 주문에 다음 날 아침(아침 알림 시각) 결제 안내 메일을 한 번 보내기(끄면 보내지 않음)'],
+  kickoffMail: ['true', '결제가 확인되고 2시간쯤 뒤 "담당 연구진이 작업에 착수했어요" 메일을 한 번 보내기(끄면 보내지 않음)'],
   mailAttachMB: ['18', '전달 메일에 결과물을 첨부할 최대 합계 용량(MB). 넘으면 내려받기 버튼만 보냄'],
   mailIn: ['true', '고객이 contact@로 따로 보낸 메일(첨부 포함)을 주문 요청 흐름에 자동으로 붙이기(contact@ → 서버 Gmail 자동 전달, 편집기에서 installMailIn 한 번 실행 필요)'],
   mailInNotify: ['true', '메일을 주문에 붙이면 요청 흐름 전체를 담은 운영자 알림 메일을 한 통 보내기'],
@@ -330,44 +333,44 @@ var DEFAULT_CATALOG = {
   currency: 'KRW',
   items: [
     // 논문: 유형별 4개 작업. unit = 추가 분량 과금 단위
-    { code: 'P-MASTER-FULL', service: 'paper', type: 'master', task: 'full', name: '석사학위논문 80 Page 완성', price: 99000, baseUnits: 80, unitLabel: '쪽', unitSize: 10, unitPrice: 19000, days: 5, includes: ['연구 설계서(연구모형·가설·분석 계획)', '목차 확정본', '서론부터 결론까지 장별 본문 80 Page', '실존 참고문헌과 본문 인용(APA 7판)', '전공 분야 박사 최종 검수', '수정 1회'] },
+    { code: 'P-MASTER-FULL', service: 'paper', type: 'master', task: 'full', name: '석사학위논문 80 Page 완성', price: 99000, baseUnits: 80, unitLabel: '쪽', unitSize: 10, unitPrice: 19000, days: 5, includes: ['연구 설계서(연구모형·가설·분석 계획)', '목차 확정본', '서론부터 결론까지 장별 본문 80 Page', '실존 참고문헌과 본문 인용(APA 7판)', '전공 분야 박사 최종 검수'] },
     { code: 'P-MASTER-EDIT', service: 'paper', type: 'master', task: 'edit', name: '석사학위논문 첨삭·교정', price: 49000, baseUnits: 30, unitLabel: '쪽', unitSize: 10, unitPrice: 19000, days: 2, includes: ['원고 문장 교정(기준 30쪽)', '맞춤법·띄어쓰기·비문 바로잡기', '어색하고 긴 문장 다듬기', '용어·표기 통일', '수정 내역 표시본과 정리본'], excludes: ['AI 문체 고쳐 쓰기·인용 대조(심화 첨삭)', '내용 보완·구조 재구성(완성도 보완)'] },
     { code: 'P-MASTER-EDIT2', service: 'paper', type: 'master', task: 'edit', name: '석사학위논문 심화 첨삭', price: 200000, baseUnits: 100, unitLabel: '쪽', unitSize: 50, unitPrice: 100000, days: 4, includes: ['원고 심화 첨삭(기준 100쪽)', '기본 교정 전부(맞춤법·문장·용어 통일)', 'AI 문체·번역투를 자연스러운 학술 문장으로 고쳐 쓰기', '문단 흐름과 논리 연결 다듬기', '본문 인용과 참고문헌 목록 대조·형식 통일', '장별 보완 코멘트', '수정 내역 표시본과 정리본'], excludes: ['내용 보완 집필·구조 재구성(완성도 보완)'] },
-    { code: 'P-MASTER-EDIT3', service: 'paper', type: 'master', task: 'edit', name: '석사학위논문 완성도 보완', price: 500000, baseUnits: 100, unitLabel: '쪽', unitSize: 20, unitPrice: 100000, days: 7, includes: ['원고 완성도 보완(기준 100쪽)', '심화 첨삭 전부(AI 문체·흐름·인용 대조)', '목차·장 구성 점검과 재배치', '부족한 근거·선행연구 보완 집필', '논리 비약과 사실·수치 확인', '참고문헌 실존 여부 확인', '수정 내역 표시본과 정리본', '수정 1회'] },
+    { code: 'P-MASTER-EDIT3', service: 'paper', type: 'master', task: 'edit', name: '석사학위논문 완성도 보완', price: 500000, baseUnits: 100, unitLabel: '쪽', unitSize: 20, unitPrice: 100000, days: 7, includes: ['원고 완성도 보완(기준 100쪽)', '심화 첨삭 전부(AI 문체·흐름·인용 대조)', '목차·장 구성 점검과 재배치', '부족한 근거·선행연구 보완 집필', '논리 비약과 사실·수치 확인', '참고문헌 실존 여부 확인', '수정 내역 표시본과 정리본'] },
     { code: 'P-MASTER-FB', service: 'paper', type: 'master', task: 'feedback', name: '석사학위논문 교수님 피드백 반영·수정 보완·첨삭', price: 99000, days: 2, includes: ['교수님 피드백 전체 일괄 반영', '내용 수정·보완(근거, 분석, 논리 보강)', '수정한 원고의 문장·논리 첨삭', '수정표 포함(의견·수정 내용·쪽)', '반영 부분 파란색 표시본', '최종 정리본'] },
     { code: 'P-MASTER-PROP', service: 'paper', type: 'master', task: 'proposal', name: '석사학위논문 연구계획서 작성', price: 69000, baseUnits: 15, unitLabel: '쪽', unitSize: 5, unitPrice: 19000, days: 3, includes: ['연구 주제·제목 확정안', '연구 목적과 필요성', '이론적 배경 요약과 연구모형', '연구 방법·분석 계획', '참고문헌'] },
-    { code: 'P-DOCTOR-FULL', service: 'paper', type: 'doctor', task: 'full', name: '박사학위논문 130 Page 완성', price: 199000, baseUnits: 130, unitLabel: '쪽', unitSize: 10, unitPrice: 29000, days: 10, includes: ['연구 설계서와 연구모형', '목차 확정본', '장별 본문 130 Page', '실존 참고문헌과 본문 인용(APA 7판)', '전공 분야 박사 최종 검수', '수정 1회'] },
+    { code: 'P-DOCTOR-FULL', service: 'paper', type: 'doctor', task: 'full', name: '박사학위논문 130 Page 완성', price: 199000, baseUnits: 130, unitLabel: '쪽', unitSize: 10, unitPrice: 29000, days: 10, includes: ['연구 설계서와 연구모형', '목차 확정본', '장별 본문 130 Page', '실존 참고문헌과 본문 인용(APA 7판)', '전공 분야 박사 최종 검수'] },
     { code: 'P-DOCTOR-EDIT', service: 'paper', type: 'doctor', task: 'edit', name: '박사학위논문 첨삭·교정', price: 69000, baseUnits: 40, unitLabel: '쪽', unitSize: 10, unitPrice: 19000, days: 3, includes: ['원고 문장 교정(기준 40쪽)', '맞춤법·띄어쓰기·비문 바로잡기', '어색하고 긴 문장 다듬기', '용어·표기 통일', '수정 내역 표시본과 정리본'], excludes: ['AI 문체 고쳐 쓰기·인용 대조(심화 첨삭)', '내용 보완·구조 재구성(완성도 보완)'] },
     { code: 'P-DOCTOR-EDIT2', service: 'paper', type: 'doctor', task: 'edit', name: '박사학위논문 심화 첨삭', price: 300000, baseUnits: 150, unitLabel: '쪽', unitSize: 50, unitPrice: 100000, days: 6, includes: ['원고 심화 첨삭(기준 150쪽)', '기본 교정 전부(맞춤법·문장·용어 통일)', 'AI 문체·번역투를 자연스러운 학술 문장으로 고쳐 쓰기', '문단 흐름과 논리 연결 다듬기', '본문 인용과 참고문헌 목록 대조·형식 통일', '장별 보완 코멘트', '수정 내역 표시본과 정리본'], excludes: ['내용 보완 집필·구조 재구성(완성도 보완)'] },
-    { code: 'P-DOCTOR-EDIT3', service: 'paper', type: 'doctor', task: 'edit', name: '박사학위논문 완성도 보완', price: 800000, baseUnits: 150, unitLabel: '쪽', unitSize: 20, unitPrice: 100000, days: 10, includes: ['원고 완성도 보완(기준 150쪽)', '심화 첨삭 전부(AI 문체·흐름·인용 대조)', '목차·장 구성 점검과 재배치', '부족한 근거·선행연구 보완 집필', '논리 비약과 사실·수치 확인', '참고문헌 실존 여부 확인', '수정 내역 표시본과 정리본', '수정 1회'] },
+    { code: 'P-DOCTOR-EDIT3', service: 'paper', type: 'doctor', task: 'edit', name: '박사학위논문 완성도 보완', price: 800000, baseUnits: 150, unitLabel: '쪽', unitSize: 20, unitPrice: 100000, days: 10, includes: ['원고 완성도 보완(기준 150쪽)', '심화 첨삭 전부(AI 문체·흐름·인용 대조)', '목차·장 구성 점검과 재배치', '부족한 근거·선행연구 보완 집필', '논리 비약과 사실·수치 확인', '참고문헌 실존 여부 확인', '수정 내역 표시본과 정리본'] },
     { code: 'P-DOCTOR-FB', service: 'paper', type: 'doctor', task: 'feedback', name: '박사학위논문 교수님 피드백 반영·수정 보완·첨삭', price: 99000, days: 3, includes: ['교수님 피드백 전체 일괄 반영', '내용 수정·보완(근거, 분석, 논리 보강)', '수정한 원고의 문장·논리 첨삭', '수정표 포함(의견·수정 내용·쪽)', '반영 부분 파란색 표시본', '최종 정리본'] },
     { code: 'P-DOCTOR-PROP', service: 'paper', type: 'doctor', task: 'proposal', name: '박사학위논문 연구계획서 작성', price: 99000, baseUnits: 25, unitLabel: '쪽', unitSize: 5, unitPrice: 19000, days: 4, includes: ['연구 주제·제목 확정안', '연구 목적과 독창성', '이론적 배경과 연구모형', '연구 방법·분석 계획', '참고문헌'] },
-    { code: 'P-JOURNAL-FULL', service: 'paper', type: 'journal', task: 'full', name: '학술지 투고논문 20 Page 완성', price: 99000, baseUnits: 20, unitLabel: '쪽', unitSize: 5, unitPrice: 19000, days: 4, includes: ['투고 학술지 형식 원고 20 Page', '국문·영문 초록', '실존 참고문헌과 본문 인용', '전공 분야 박사 최종 검수', '수정 1회'] },
+    { code: 'P-JOURNAL-FULL', service: 'paper', type: 'journal', task: 'full', name: '학술지 투고논문 20 Page 완성', price: 99000, baseUnits: 20, unitLabel: '쪽', unitSize: 5, unitPrice: 19000, days: 4, includes: ['투고 학술지 형식 원고 20 Page', '국문·영문 초록', '실존 참고문헌과 본문 인용', '전공 분야 박사 최종 검수'] },
     { code: 'P-JOURNAL-EDIT', service: 'paper', type: 'journal', task: 'edit', name: '학술지 투고논문 첨삭·교정', price: 39000, baseUnits: 20, unitLabel: '쪽', unitSize: 5, unitPrice: 9000, days: 2, includes: ['원고 문장 교정(기준 20쪽)', '맞춤법·띄어쓰기·비문 바로잡기', '어색하고 긴 문장 다듬기', '용어·표기 통일', '투고 규정 형식 점검', '수정 내역 표시본과 정리본'], excludes: ['AI 문체 고쳐 쓰기·인용 대조(심화 첨삭)', '내용 보완·구조 재구성(완성도 보완)'] },
     { code: 'P-JOURNAL-EDIT2', service: 'paper', type: 'journal', task: 'edit', name: '학술지 투고논문 심화 첨삭', price: 100000, baseUnits: 30, unitLabel: '쪽', unitSize: 30, unitPrice: 100000, days: 3, includes: ['원고 심화 첨삭(기준 30쪽)', '기본 교정 전부(맞춤법·문장·용어 통일)', 'AI 문체·번역투를 자연스러운 학술 문장으로 고쳐 쓰기', '문단 흐름과 논리 연결 다듬기', '본문 인용과 참고문헌 목록 대조·형식 통일', '장별 보완 코멘트', '수정 내역 표시본과 정리본'], excludes: ['내용 보완 집필·구조 재구성(완성도 보완)'] },
-    { code: 'P-JOURNAL-EDIT3', service: 'paper', type: 'journal', task: 'edit', name: '학술지 투고논문 완성도 보완', price: 300000, baseUnits: 30, unitLabel: '쪽', unitSize: 10, unitPrice: 100000, days: 5, includes: ['원고 완성도 보완(기준 30쪽)', '심화 첨삭 전부(AI 문체·흐름·인용 대조)', '목차·장 구성 점검과 재배치', '부족한 근거·선행연구 보완 집필', '논리 비약과 사실·수치 확인', '참고문헌 실존 여부 확인', '수정 내역 표시본과 정리본', '수정 1회'] },
+    { code: 'P-JOURNAL-EDIT3', service: 'paper', type: 'journal', task: 'edit', name: '학술지 투고논문 완성도 보완', price: 300000, baseUnits: 30, unitLabel: '쪽', unitSize: 10, unitPrice: 100000, days: 5, includes: ['원고 완성도 보완(기준 30쪽)', '심화 첨삭 전부(AI 문체·흐름·인용 대조)', '목차·장 구성 점검과 재배치', '부족한 근거·선행연구 보완 집필', '논리 비약과 사실·수치 확인', '참고문헌 실존 여부 확인', '수정 내역 표시본과 정리본'] },
     { code: 'P-JOURNAL-FB', service: 'paper', type: 'journal', task: 'feedback', name: '학술지 심사 의견 반영(수정 보완)', price: 49000, days: 2, includes: ['심사 의견 전체 일괄 반영·수정', '심사 의견 답변서(Response letter) 작성', '반영 부분 파란색 표시본', '최종 정리본'] },
-    { code: 'P-BACHELOR-FULL', service: 'paper', type: 'bachelor', task: 'full', name: '학사 졸업논문 30 Page 완성', price: 59000, baseUnits: 30, unitLabel: '쪽', unitSize: 10, unitPrice: 19000, days: 3, includes: ['주제·목차 구성', '장별 본문 30 Page', '실존 참고문헌과 본문 인용', '전공 분야 박사 최종 검수', '수정 1회'] },
+    { code: 'P-BACHELOR-FULL', service: 'paper', type: 'bachelor', task: 'full', name: '학사 졸업논문 30 Page 완성', price: 59000, baseUnits: 30, unitLabel: '쪽', unitSize: 10, unitPrice: 19000, days: 3, includes: ['주제·목차 구성', '장별 본문 30 Page', '실존 참고문헌과 본문 인용', '전공 분야 박사 최종 검수'] },
     { code: 'P-BACHELOR-EDIT', service: 'paper', type: 'bachelor', task: 'edit', name: '학사·졸업논문 첨삭·교정', price: 29000, baseUnits: 20, unitLabel: '쪽', unitSize: 10, unitPrice: 9000, days: 2, includes: ['원고 문장 교정(기준 20쪽)', '맞춤법·띄어쓰기·비문 바로잡기', '어색하고 긴 문장 다듬기', '용어·표기 통일', '수정 내역 표시본과 정리본'], excludes: ['AI 문체 고쳐 쓰기·인용 대조(심화 첨삭)', '내용 보완·구조 재구성(완성도 보완)'] },
     { code: 'P-BACHELOR-EDIT2', service: 'paper', type: 'bachelor', task: 'edit', name: '학사·졸업논문 심화 첨삭', price: 100000, baseUnits: 40, unitLabel: '쪽', unitSize: 40, unitPrice: 100000, days: 3, includes: ['원고 심화 첨삭(기준 40쪽)', '기본 교정 전부(맞춤법·문장·용어 통일)', 'AI 문체·번역투를 자연스러운 학술 문장으로 고쳐 쓰기', '문단 흐름과 논리 연결 다듬기', '본문 인용과 참고문헌 목록 대조·형식 통일', '장별 보완 코멘트', '수정 내역 표시본과 정리본'], excludes: ['내용 보완 집필·구조 재구성(완성도 보완)'] },
-    { code: 'P-BACHELOR-EDIT3', service: 'paper', type: 'bachelor', task: 'edit', name: '학사·졸업논문 완성도 보완', price: 300000, baseUnits: 30, unitLabel: '쪽', unitSize: 10, unitPrice: 100000, days: 5, includes: ['원고 완성도 보완(기준 30쪽)', '심화 첨삭 전부(AI 문체·흐름·인용 대조)', '목차·장 구성 점검과 재배치', '부족한 근거·선행연구 보완 집필', '논리 비약과 사실·수치 확인', '참고문헌 실존 여부 확인', '수정 내역 표시본과 정리본', '수정 1회'] },
+    { code: 'P-BACHELOR-EDIT3', service: 'paper', type: 'bachelor', task: 'edit', name: '학사·졸업논문 완성도 보완', price: 300000, baseUnits: 30, unitLabel: '쪽', unitSize: 10, unitPrice: 100000, days: 5, includes: ['원고 완성도 보완(기준 30쪽)', '심화 첨삭 전부(AI 문체·흐름·인용 대조)', '목차·장 구성 점검과 재배치', '부족한 근거·선행연구 보완 집필', '논리 비약과 사실·수치 확인', '참고문헌 실존 여부 확인', '수정 내역 표시본과 정리본'] },
     { code: 'P-BACHELOR-FB', service: 'paper', type: 'bachelor', task: 'feedback', name: '학사·졸업논문 교수님 피드백 반영·수정 보완·첨삭', price: 39000, days: 2, includes: ['교수님 피드백 전체 일괄 반영', '내용 수정·보완', '수정한 원고의 문장 첨삭', '수정표 포함', '반영 부분 파란색 표시본'] },
     { code: 'P-BACHELOR-PROP', service: 'paper', type: 'bachelor', task: 'proposal', name: '학사·졸업논문 연구계획서 작성', price: 29000, baseUnits: 8, unitLabel: '쪽', unitSize: 4, unitPrice: 9000, days: 2, includes: ['주제·제목 확정안', '연구 목적과 방법', '목차안', '참고문헌'] },
-    { code: 'P-REPORT-FULL', service: 'paper', type: 'report', task: 'full', name: '일반 연구보고서 전체 구성·초고 완성', price: 59000, baseUnits: 20, unitLabel: '쪽', unitSize: 10, unitPrice: 19000, days: 3, includes: ['보고서 구성안', '본문 초고(기준 20쪽)', '참고자료 정리', '수정 1회'] },
+    { code: 'P-REPORT-FULL', service: 'paper', type: 'report', task: 'full', name: '일반 연구보고서 전체 구성·초고 완성', price: 59000, baseUnits: 20, unitLabel: '쪽', unitSize: 10, unitPrice: 19000, days: 3, includes: ['보고서 구성안', '본문 초고(기준 20쪽)', '참고자료 정리'] },
     { code: 'P-REPORT-EDIT', service: 'paper', type: 'report', task: 'edit', name: '일반 연구보고서 첨삭·교정', price: 29000, baseUnits: 20, unitLabel: '쪽', unitSize: 10, unitPrice: 9000, days: 2, includes: ['원고 문장 교정(기준 20쪽)', '맞춤법·띄어쓰기·비문 바로잡기', '어색하고 긴 문장 다듬기', '용어·표기 통일', '수정 내역 표시본과 정리본'], excludes: ['AI 문체 고쳐 쓰기·인용 대조(심화 첨삭)', '내용 보완·구조 재구성(완성도 보완)'] },
     { code: 'P-REPORT-EDIT2', service: 'paper', type: 'report', task: 'edit', name: '일반 연구보고서 심화 첨삭', price: 100000, baseUnits: 40, unitLabel: '쪽', unitSize: 40, unitPrice: 100000, days: 3, includes: ['원고 심화 첨삭(기준 40쪽)', '기본 교정 전부(맞춤법·문장·용어 통일)', 'AI 문체·번역투를 자연스러운 학술 문장으로 고쳐 쓰기', '문단 흐름과 논리 연결 다듬기', '본문 인용과 참고문헌 목록 대조·형식 통일', '장별 보완 코멘트', '수정 내역 표시본과 정리본'], excludes: ['내용 보완 집필·구조 재구성(완성도 보완)'] },
-    { code: 'P-REPORT-EDIT3', service: 'paper', type: 'report', task: 'edit', name: '일반 연구보고서 완성도 보완', price: 300000, baseUnits: 30, unitLabel: '쪽', unitSize: 10, unitPrice: 100000, days: 5, includes: ['원고 완성도 보완(기준 30쪽)', '심화 첨삭 전부(AI 문체·흐름·인용 대조)', '목차·장 구성 점검과 재배치', '부족한 근거·선행연구 보완 집필', '논리 비약과 사실·수치 확인', '참고문헌 실존 여부 확인', '수정 내역 표시본과 정리본', '수정 1회'] },
+    { code: 'P-REPORT-EDIT3', service: 'paper', type: 'report', task: 'edit', name: '일반 연구보고서 완성도 보완', price: 300000, baseUnits: 30, unitLabel: '쪽', unitSize: 10, unitPrice: 100000, days: 5, includes: ['원고 완성도 보완(기준 30쪽)', '심화 첨삭 전부(AI 문체·흐름·인용 대조)', '목차·장 구성 점검과 재배치', '부족한 근거·선행연구 보완 집필', '논리 비약과 사실·수치 확인', '참고문헌 실존 여부 확인', '수정 내역 표시본과 정리본'] },
     { code: 'P-REPORT-FB', service: 'paper', type: 'report', task: 'feedback', name: '일반 연구보고서 검토 의견 반영', price: 29000, days: 2, includes: ['검토 의견 전체 일괄 반영', '수정표 포함', '반영 부분 파란색 표시본'] },
-    { code: 'P-YOUTH-FULL', service: 'paper', type: 'youth', task: 'full', name: '청소년 탐구논문 구성·초고 완성', price: 39000, baseUnits: 10, unitLabel: '쪽', unitSize: 5, unitPrice: 9000, days: 2, includes: ['탐구 주제·질문 정리', '탐구 보고서 초고(기준 10쪽)', '참고자료 정리', '수정 1회'] },
+    { code: 'P-YOUTH-FULL', service: 'paper', type: 'youth', task: 'full', name: '청소년 탐구논문 구성·초고 완성', price: 39000, baseUnits: 10, unitLabel: '쪽', unitSize: 5, unitPrice: 9000, days: 2, includes: ['탐구 주제·질문 정리', '탐구 보고서 초고(기준 10쪽)', '참고자료 정리'] },
     { code: 'P-YOUTH-EDIT', service: 'paper', type: 'youth', task: 'edit', name: '청소년 탐구논문 첨삭·교정', price: 19000, baseUnits: 10, unitLabel: '쪽', unitSize: 5, unitPrice: 9000, days: 1, includes: ['원고 문장 교정(기준 10쪽)', '맞춤법·띄어쓰기·비문 바로잡기', '어색하고 긴 문장 다듬기', '용어·표기 통일', '수정 내역 표시본과 정리본'], excludes: ['AI 문체 고쳐 쓰기·인용 대조(심화 첨삭)', '내용 보완·구조 재구성(완성도 보완)'] },
     { code: 'P-YOUTH-EDIT2', service: 'paper', type: 'youth', task: 'edit', name: '청소년 탐구논문 심화 첨삭', price: 100000, baseUnits: 30, unitLabel: '쪽', unitSize: 30, unitPrice: 100000, days: 2, includes: ['원고 심화 첨삭(기준 30쪽)', '기본 교정 전부(맞춤법·문장·용어 통일)', 'AI 문체·번역투를 자연스러운 학술 문장으로 고쳐 쓰기', '문단 흐름과 논리 연결 다듬기', '본문 인용과 참고문헌 목록 대조·형식 통일', '장별 보완 코멘트', '수정 내역 표시본과 정리본'], excludes: ['내용 보완 집필·구조 재구성(완성도 보완)'] },
-    { code: 'P-YOUTH-EDIT3', service: 'paper', type: 'youth', task: 'edit', name: '청소년 탐구논문 완성도 보완', price: 200000, baseUnits: 20, unitLabel: '쪽', unitSize: 10, unitPrice: 100000, days: 4, includes: ['원고 완성도 보완(기준 20쪽)', '심화 첨삭 전부(AI 문체·흐름·인용 대조)', '목차·장 구성 점검과 재배치', '부족한 근거·선행연구 보완 집필', '논리 비약과 사실·수치 확인', '참고문헌 실존 여부 확인', '수정 내역 표시본과 정리본', '수정 1회'] },
+    { code: 'P-YOUTH-EDIT3', service: 'paper', type: 'youth', task: 'edit', name: '청소년 탐구논문 완성도 보완', price: 200000, baseUnits: 20, unitLabel: '쪽', unitSize: 10, unitPrice: 100000, days: 4, includes: ['원고 완성도 보완(기준 20쪽)', '심화 첨삭 전부(AI 문체·흐름·인용 대조)', '목차·장 구성 점검과 재배치', '부족한 근거·선행연구 보완 집필', '논리 비약과 사실·수치 확인', '참고문헌 실존 여부 확인', '수정 내역 표시본과 정리본'] },
     { code: 'P-YOUTH-FB', service: 'paper', type: 'youth', task: 'feedback', name: '청소년 탐구논문 선생님 피드백 반영', price: 19000, days: 1, includes: ['선생님 피드백 전체 일괄 반영', '수정표 포함', '반영 부분 파란색 표시본'] },
-    { code: 'P-PERSONAL-FULL', service: 'paper', type: 'personal', task: 'full', name: '개인 관심연구 구성·초고 완성', price: 49000, baseUnits: 15, unitLabel: '쪽', unitSize: 5, unitPrice: 9000, days: 3, includes: ['연구 질문 정리', '연구 원고 초고(기준 15쪽)', '참고문헌 정리', '수정 1회'] },
+    { code: 'P-PERSONAL-FULL', service: 'paper', type: 'personal', task: 'full', name: '개인 관심연구 구성·초고 완성', price: 49000, baseUnits: 15, unitLabel: '쪽', unitSize: 5, unitPrice: 9000, days: 3, includes: ['연구 질문 정리', '연구 원고 초고(기준 15쪽)', '참고문헌 정리'] },
     { code: 'P-PERSONAL-EDIT', service: 'paper', type: 'personal', task: 'edit', name: '개인 관심연구 첨삭·교정', price: 19000, baseUnits: 15, unitLabel: '쪽', unitSize: 5, unitPrice: 9000, days: 2, includes: ['원고 문장 교정(기준 15쪽)', '맞춤법·띄어쓰기·비문 바로잡기', '어색하고 긴 문장 다듬기', '용어·표기 통일', '수정 내역 표시본과 정리본'], excludes: ['AI 문체 고쳐 쓰기·인용 대조(심화 첨삭)', '내용 보완·구조 재구성(완성도 보완)'] },
     { code: 'P-PERSONAL-EDIT2', service: 'paper', type: 'personal', task: 'edit', name: '개인 관심연구 심화 첨삭', price: 100000, baseUnits: 30, unitLabel: '쪽', unitSize: 30, unitPrice: 100000, days: 3, includes: ['원고 심화 첨삭(기준 30쪽)', '기본 교정 전부(맞춤법·문장·용어 통일)', 'AI 문체·번역투를 자연스러운 학술 문장으로 고쳐 쓰기', '문단 흐름과 논리 연결 다듬기', '본문 인용과 참고문헌 목록 대조·형식 통일', '장별 보완 코멘트', '수정 내역 표시본과 정리본'], excludes: ['내용 보완 집필·구조 재구성(완성도 보완)'] },
-    { code: 'P-PERSONAL-EDIT3', service: 'paper', type: 'personal', task: 'edit', name: '개인 관심연구 완성도 보완', price: 200000, baseUnits: 20, unitLabel: '쪽', unitSize: 10, unitPrice: 100000, days: 4, includes: ['원고 완성도 보완(기준 20쪽)', '심화 첨삭 전부(AI 문체·흐름·인용 대조)', '목차·장 구성 점검과 재배치', '부족한 근거·선행연구 보완 집필', '논리 비약과 사실·수치 확인', '참고문헌 실존 여부 확인', '수정 내역 표시본과 정리본', '수정 1회'] },
-    { code: 'P-SHORT-FULL', service: 'paper', type: 'short', task: 'full', name: '소논문 15 Page 완성', price: 49000, baseUnits: 15, unitLabel: '쪽', unitSize: 5, unitPrice: 9000, days: 2, includes: ['주제와 연구 질문 정리', '소논문 본문 15 Page', '실존 참고문헌과 본문 인용', '전공 분야 박사 최종 검수', '수정 1회'] },
+    { code: 'P-PERSONAL-EDIT3', service: 'paper', type: 'personal', task: 'edit', name: '개인 관심연구 완성도 보완', price: 200000, baseUnits: 20, unitLabel: '쪽', unitSize: 10, unitPrice: 100000, days: 4, includes: ['원고 완성도 보완(기준 20쪽)', '심화 첨삭 전부(AI 문체·흐름·인용 대조)', '목차·장 구성 점검과 재배치', '부족한 근거·선행연구 보완 집필', '논리 비약과 사실·수치 확인', '참고문헌 실존 여부 확인', '수정 내역 표시본과 정리본'] },
+    { code: 'P-SHORT-FULL', service: 'paper', type: 'short', task: 'full', name: '소논문 15 Page 완성', price: 49000, baseUnits: 15, unitLabel: '쪽', unitSize: 5, unitPrice: 9000, days: 2, includes: ['주제와 연구 질문 정리', '소논문 본문 15 Page', '실존 참고문헌과 본문 인용', '전공 분야 박사 최종 검수'] },
     { code: 'P-PERSONAL-FB', service: 'paper', type: 'personal', task: 'feedback', name: '개인 관심연구 피드백 반영', price: 19000, days: 2, includes: ['피드백 전체 일괄 반영', '수정표 포함', '반영 부분 파란색 표시본'] },
     // 설문조사
     { code: 'S-FULL', service: 'survey', task: 'full', name: '설문조사 원스톱: 설문지 작성부터 설문 결과·통계 해석까지', price: 149000, days: 4, includes: ['연구 목적에 맞는 설문지 작성(검증된 척도)', '온라인 설문 제작과 설문조사 진행 관리', '설문 결과 정리(문항별 응답 결과 표·그래프)', '응답 데이터 정리·익명화', '논문 맞춤 통계 분석과 결과 해석', '연구결과 정리'], excludes: ['응답자 모집·사례비(모집 의뢰 시 별도 견적)'] },
@@ -385,10 +388,10 @@ var DEFAULT_CATALOG = {
     { code: 'T-ADV', service: 'statistics', task: 'advanced', name: '심화 분석(매개·조절효과)', price: 19000, days: 1, addon: true, includes: ['PROCESS Macro 매개·조절효과 분석'] },
     // 간편 신청(2026-12-04 운영자 요청 '완전 단일가, 페이지는 고객이 고르게, 요청사항만 구구절절'): 논문 작성은 분량과 관계없이 한 가격,
     // PPT 제작은 따로, 그 밖의 일은 '무엇이든 요청'(요청을 보고 금액을 안내하고 그 금액을 결제)
-    { code: 'P-WRITE', service: 'paper', task: 'write', name: '논문 작성', price: 99000, days: 3, includes: ['요청사항에 맞춘 논문 본문(고른 분량)', '실존 참고문헌과 본문 인용(APA 7판)', '전공 분야 박사 최종 검수', '수정 1회'] },
+    { code: 'P-WRITE', service: 'paper', task: 'write', name: '논문 작성', price: 99000, days: 3, includes: ['요청사항에 맞춘 논문 본문(고른 분량)', '실존 참고문헌과 본문 인용(APA 7판)', '전공 분야 박사 최종 검수'] },
     // 수정·첨삭(2026-12-04 운영자 요청 '수정 첨삭은 다 49000원으로 통일'): 원고 첨삭·교수님 피드백 반영 모두 한 가격(결과물 추가 수정 A-REVISION도 같은 금액)
     { code: 'P-FIX', service: 'paper', task: 'fix', name: '수정·첨삭', price: 49000, days: 2, includes: ['원고 문장 교정과 다듬기(맞춤법·비문·용어 통일)', '교수님 피드백·심사 의견 반영', '요청하신 부분 수정 보완', '수정 내역 표시본과 정리본'] },
-    { code: 'P-PPT', service: 'paper', task: 'ppt', name: '발표 PPT 제작', price: 49000, days: 2, payUrl: 'https://skkc.co.kr/shop_view/?idx=134', includes: ['요청사항에 맞춘 발표 자료(15~20장 안팎)', 'PPT 원본과 PDF 파일', '장표별 발표 스크립트', '수정 1회'] },
+    { code: 'P-PPT', service: 'paper', task: 'ppt', name: '발표 PPT 제작', price: 49000, days: 2, payUrl: 'https://skkc.co.kr/shop_view/?idx=134', includes: ['요청사항에 맞춘 발표 자료(15~20장 안팎)', 'PPT 원본과 PDF 파일', '장표별 발표 스크립트'] },
     // 무엇이든 요청(2026-12-04 운영자 요청 '무엇이든 요청도 49000원으로'): 연구계획서·설문·통계 등 그 밖의 일 1건, 바로 결제
     { code: 'P-CUSTOM', service: 'paper', task: 'custom', name: '무엇이든 요청', price: 49000, days: 2, includes: ['요청하신 작업 1건(연구계획서·설문지·통계분석 등)', '작업이 커서 금액이 더 들면 시작 전에 먼저 안내'] },
     // 공통 추가 옵션: 심사 발표 PPT, 영문 논문 작성(10쪽 단위)이 앞, 일정·형식 옵션이 뒤
@@ -396,7 +399,7 @@ var DEFAULT_CATALOG = {
     { code: 'A-ENGLISH', service: 'addon', name: '영문 논문 작성(10 Page 단위)', price: 29000, baseUnits: 0, unitLabel: '쪽', unitSize: 10, unitPrice: 29000, days: 3, addon: true, includes: ['학술 영어로 원고 작성', '영문 초록과 주제어', '영문 참고문헌 형식 정리'] },
     { code: 'A-PRIORITY', service: 'addon', name: '우선 처리', price: 29000, addon: true, includes: ['작업 순서를 앞당겨 납기 단축(가능한 경우에만 선택 가능)'] },
     { code: 'A-FORMAT', service: 'addon', name: '학교·학술지 양식 상세 적용', price: 19000, addon: true, includes: ['제출 양식(여백·글꼴·표·그림·목차 서식) 상세 적용'] },
-    { code: 'A-REVISION', service: 'addon', name: '추가 수정 1회', price: 49000, addon: true, includes: ['전달 후 수정 요청 1회 추가'] },
+    { code: 'A-REVISION', service: 'addon', name: '추가 수정 1회', price: 49000, addon: true, includes: ['전달 후 수정 요청 1회'] },
   ],
   settings: {
     priorityEnabled: true,
@@ -515,7 +518,7 @@ function findItem(catalog, code) {
 var EDIT_LEVELS = [
   { id: 'basic', suffix: '', label: '기본 교정', short: '문장 교정', pitch: '내용과 흐름은 그대로 두고 문장만 다듬어요', limit: '문장만 다듬고 흐름·인용·내용은 손대지 않아요', points: ['맞춤법·띄어쓰기·비문 교정', '어색하고 긴 문장 다듬기', '용어·표기 통일'] },
   { id: 'deep', suffix: '2', label: '심화 첨삭', short: 'AI 문체·흐름·인용', pitch: '읽히는 원고로 고쳐 쓰고 인용까지 맞춰요', limit: '문장·흐름·인용은 다듬지만 내용을 보태 쓰거나 구성을 바꾸지는 않아요', points: ['기본 교정 전부', 'AI 문체·번역투 자연스럽게 고쳐 쓰기', '문단 흐름과 논리 연결 다듬기', '본문 인용과 참고문헌 대조', '장별 보완 코멘트'] },
-  { id: 'complete', suffix: '3', label: '완성도 보완', short: '구조·내용 보완까지', pitch: '제출할 수 있는 원고로 끝까지 채워요', limit: '', points: ['심화 첨삭 전부', '목차·장 구성 점검과 재배치', '부족한 근거·선행연구 보완 집필', '논리 비약과 사실·수치 확인', '참고문헌 실존 확인, 수정 1회'] },
+  { id: 'complete', suffix: '3', label: '완성도 보완', short: '구조·내용 보완까지', pitch: '제출할 수 있는 원고로 끝까지 채워요', limit: '', points: ['심화 첨삭 전부', '목차·장 구성 점검과 재배치', '부족한 근거·선행연구 보완 집필', '논리 비약과 사실·수치 확인', '참고문헌 실존 확인'] },
 ];
 function editLevelOf(id) {
   for (var i = 0; i < EDIT_LEVELS.length; i++) if (EDIT_LEVELS[i].id === id) return EDIT_LEVELS[i];
@@ -1205,12 +1208,20 @@ function queuePosition_(o) {
   return null;
 }
 
+// 수정 유료화(2026-12-23 운영자 요청 '수정 1회 포함은 빼, 앞으로 모든 수정은 유료'): 수정은 추가 수정(A-REVISION)을 결제한 만큼만 요청할 수 있다.
+// revisionIncludedBefore 전에 접수한 주문은 결제할 때의 약관대로 논문 작성·PPT 제작 등에 들어 있던 수정 1회를 그대로 둔다(약관 부칙)
+function revisionIncluded_(o, q) {
+  if (!(/FULL$|PROP$|-EDIT3$/.test(q.mainCode || '') || ['S-FULL', 'P-WRITE', 'P-PPT'].indexOf(q.mainCode || '') >= 0)) return 0;
+  var cut = toDate_(String(setting_('revisionIncludedBefore') || '').trim() + 'T00:00:00+09:00');
+  var at = toDate_(o.createdAt);
+  return cut && at && at.getTime() >= cut.getTime() ? 0 : 1;
+}
+
 function revisionAllowance_(o) {
   var q = orderData_(o).quote || {};
   var allowed = 0;
   (q.lines || []).forEach(function (l) { if (l.code === 'A-REVISION') allowed += l.qty || 1; });
-  if (/FULL$|PROP$|-EDIT3$/.test(q.mainCode || '') || ['S-FULL', 'P-WRITE', 'P-PPT'].indexOf(q.mainCode || '') >= 0) allowed += 1;
-  return allowed;
+  return allowed + revisionIncluded_(o, q);
 }
 
 // 마지막 '전달 완료' 시각(ms). 전달한 적이 없으면 0
@@ -1315,6 +1326,12 @@ function missingSlots_(o) {
     if (r.alt) return false;
     return !(files.some(function (f) { return f.slot === r.slot; }) || links.some(function (l) { return l.slot === r.slot && l.url; }));
   }).map(function (r) { return r.slot; });
+}
+
+// 수정본 예정일(2026-12-23): 수정 요청을 받은 날부터 영업일 revisionTurnDays일 뒤(기본 3일).
+// 처음 예정일은 첫 전달에 쓴 날이라, 수정 요청에 그대로 두면 관리자 화면에 '예정일 지남'이 옛 날짜로 뜬다
+function revisionEta_(from) {
+  return etaDate(from || now_(), Math.max(1, settingNum_('revisionTurnDays', 3)), holidays_());
 }
 
 function revisionOpen_(o) {
@@ -1774,14 +1791,20 @@ function api_addMessage(req) {
   rateLimit_('msg:' + o.orderNo, 20, 3600);
   if (type === 'revision' && ['delivered', 'completed'].indexOf(o.status) < 0) throw appError_('forbidden', '전달 완료 후 수정 요청을 할 수 있습니다.');
   if (type === 'revision' && !revisionOpen_(o)) throw appError_('forbidden', '수정 요청 기간(전달 후 ' + settingNum_('revisionDays', 30) + '일)이 지났습니다. 메시지로 문의해 주세요.');
+  // 수정은 결제한 횟수만큼(2026-12-23): 남은 수정이 없으면 받지 않고 추가 수정 결제를 안내한다(결제하면 46_imweb이 이 주문에 자동으로 더함)
+  if (type === 'revision' && (o.revisionsUsed || 0) >= revisionAllowance_(o)) {
+    var revItem = findItem(catalog_(), 'A-REVISION');
+    throw appError_('revision_unpaid', '수정은 추가 수정' + (revItem && revItem.price ? '(1회 ' + won(revItem.price) + ')' : '') + '을 결제하신 뒤 요청하실 수 있어요. 주문 페이지의 추가 수정 결제하기를 눌러 결제하시면 이 주문에 바로 더해져요.');
+  }
   addMessage_(o.orderNo, 'customer', type, text || '보완 자료 제출 완료');
   if (type === 'revision') {
     o.revisionsUsed += 1;
     var over = o.revisionsUsed > revisionAllowance_(o);
     o.status = 'revision';
+    o.eta = revisionEta_();
     saveOrder_(o);
-    addHistory_(o.orderNo, 'revision', over ? '수정 요청이 접수되었습니다. 포함된 수정 횟수를 넘어 추가 수정 비용이 안내될 수 있습니다.' : '수정 요청이 접수되었습니다. 요청 내용을 반영해 다시 전달드립니다.', 'customer');
-    notifyOperator_(o, '수정 요청', text.slice(0, 80) + (over ? ' (포함 횟수 초과)' : ''), { text: text + (over ? '\n\n(포함된 수정 횟수를 넘은 요청입니다)' : '') });
+    addHistory_(o.orderNo, 'revision', over ? '수정 요청이 접수되었습니다. 포함된 수정 횟수를 넘어 추가 수정 비용이 안내될 수 있습니다.' : '수정 요청이 접수되었습니다. 요청 내용을 반영해 ' + korDate_(o.eta) + '까지 다시 전달드립니다.', 'customer', '수정본 예정일 ' + ymd_(o.eta) + '(요청일부터 영업일 ' + Math.max(1, settingNum_('revisionTurnDays', 3)) + '일)');
+    notifyOperator_(o, '수정 요청', text.slice(0, 80) + (over ? ' (포함 횟수 초과)' : '') + ' · 수정본 예정일 ' + korDate_(o.eta), { text: text + (over ? '\n\n(포함된 수정 횟수를 넘은 요청입니다)' : '') + '\n\n수정본 예정일: ' + korDate_(o.eta) });
   } else if (type === 'materials_done') {
     if (o.status === 'needs_materials') {
       var missing = missingMaterials_(o);
@@ -2909,21 +2932,25 @@ function productUrl_(code) {
   return '';
 }
 
-// 전달 메일의 수정 안내(2026-12-04): 남은 무상 수정, 수정 요청 기한, 추가 수정 결제 버튼(결제하면 46_imweb이 이 주문에 자동으로 더함)
+// 전달 메일의 수정 안내(2026-12-04, 2026-12-23 수정 유료화): 남은 수정(결제한 추가 수정, 유료화 전 주문은 포함된 1회), 수정 요청 기한,
+// 추가 수정 결제 버튼(결제하면 46_imweb이 이 주문에 자동으로 더함)
 function revisionBlock_(o) {
   var allowed = revisionAllowance_(o);
   var left = Math.max(0, allowed - (o.revisionsUsed || 0));
   var until = new Date((toDate_(o.deliveredAt) || now_()).getTime() + settingNum_('revisionDays', 30) * 86400000);
   var it = findItem(catalog_(), 'A-REVISION');
   var url = productUrl_('A-REVISION');
-  var head = left ? '무상 수정이 <b>' + left + '회</b> 남아 있어요.' : allowed ? '포함된 무상 수정을 모두 쓰셨어요.' : '이 주문에는 무상 수정이 포함되어 있지 않아요.';
-  var how = '수정 요청은 <b>' + korDate_(until) + '</b>까지 주문 페이지의 수정 요청 칸에 고칠 부분을 한 번에 모아 적어 주세요. 저희 쪽 오류나 누락은 횟수와 관계없이 무상으로 고쳐 드려요.';
-  var more = it && it.price ? '수정이 더 필요하면 추가 수정 1회를 <b>' + won(it.price) + '</b>에 결제하실 수 있어요. 결제하시면 이 주문에 자동으로 더해지고 바로 수정 요청을 남기실 수 있어요.' : '';
+  var price = it && it.price ? won(it.price) : '';
+  var head = left
+    ? '수정 요청이 <b>' + left + '회</b> 남아 있어요. <b>' + korDate_(until) + '</b>까지 주문 페이지의 수정 요청 칸에 고칠 부분을 한 번에 모아 적어 주세요.'
+    : '결과물을 더 다듬고 싶으시면 추가 수정' + (price ? '(1회 <b>' + price + '</b>)' : '') + '으로 맡기실 수 있어요. 결제하시면 이 주문에 자동으로 더해지고, <b>' + korDate_(until) + '</b>까지 주문 페이지에서 바로 수정 요청을 남기실 수 있어요.';
+  var how = '저희 쪽의 명백한 오류나 누락은 메시지로 알려 주시면 따로 결제 없이 바로잡아 드려요.';
+  var more = left && price ? '수정이 더 필요하면 추가 수정 1회를 <b>' + price + '</b>에 결제하실 수 있어요.' : '';
   return '<div style="margin:18px 0;padding:16px 18px;border-radius:12px;background:#F4F6FE;border:1px solid #DCE3FB">' +
-    '<p style="margin:0 0 6px;font-size:13px;font-weight:800;color:#2346E8">수정 요청 안내</p>' +
+    '<p style="margin:0 0 6px;font-size:13px;font-weight:800;color:#2346E8">수정 안내</p>' +
     '<p style="margin:0;font-size:15px;line-height:1.7;color:#0F1B3D">' + head + ' ' + how + '</p>' +
     (more ? '<p style="margin:10px 0 0;font-size:14px;line-height:1.7;color:#2B3446">' + more + '</p>' : '') +
-    (more && url ? '<p style="margin:12px 0 0"><a href="' + escHtml_(url) + '" style="display:inline-block;padding:10px 16px;border-radius:10px;background:#FFFFFF;border:1px solid #2346E8;color:#2346E8;font-weight:700;font-size:14px;text-decoration:none">추가 수정 결제하기(' + won(it.price) + ')</a></p>' : '') +
+    (price && url ? '<p style="margin:12px 0 0"><a href="' + escHtml_(url) + '" style="display:inline-block;padding:10px 16px;border-radius:10px;background:#FFFFFF;border:1px solid #2346E8;color:#2346E8;font-weight:700;font-size:14px;text-decoration:none">추가 수정 결제하기(' + won(it.price) + ')</a></p>' : '') +
     '</div>';
 }
 
@@ -3010,6 +3037,15 @@ function mailCustomer_(o, kind, extra) {
         body = '<p>' + name + '님, 결제가 정상적으로 확인되었습니다. 작업은 순서대로 진행되고 있습니다.</p>' + (/^(delivered|completed|cancelled)$/.test(o.status) ? '' : assureBlock_(o));
         card = orderCard_(o, [['결제 금액', won(o.paidAmount)]]);
       }
+      break;
+    case 'kickoff':
+      // 작업 착수 안내(2026-12-23 운영자 요청): 결제가 확인되고 2시간쯤 뒤 한 번(50_jobs kickoffMails_)
+      subject = '[논문AI] 담당 연구진이 작업에 착수했어요 (' + o.orderNo + ')';
+      title = '담당 연구진이 작업에 착수했어요';
+      body = '<p>' + name + '님, 주문하신 작업에 담당 연구진이 배정되어 작업을 시작했어요. 요청사항과 올려 주신 자료를 바탕으로 연구 설계부터 차례대로 진행하고 있어요.</p>' +
+        (o.eta ? '<p>예상 전달일은 <b>' + korDate_(o.eta) + '</b>이에요. 그날까지 메일로 보내 드릴게요.</p>' : '') +
+        '<p style="color:#4A5468;font-size:14px">더 알려 주실 내용이나 자료가 있으면 아래 주문 확인하기를 눌러 주문 페이지에 남겨 주세요.</p>';
+      card = orderCard_(o, [['진행 단계', escHtml_(STATUS[o.status] || '')], ['예상 전달일', '<span style="color:#2346E8">' + (o.eta ? korDate_(o.eta) : '안내 예정') + '</span>']]);
       break;
     case 'assure':
       // 결제·입금이 확인되어 진행 중인 주문에 보내는 납기 안심 메일(2026-12-07 운영자 요청)
@@ -4079,6 +4115,36 @@ function dueTodayAlerts_() {
 // 설정 payReminder를 끄면 보내지 않는다.
 var PAY_REMIND_MIN_HOURS = 10;
 var PAY_REMIND_MAX_DAYS = 7;
+// 작업 착수 안내(2026-12-23 운영자 요청 '접수하면 작업 착수했다고 2시간 뒤 메일도 보내줘'): 결제가 확인되고 1시간 45분이 지난
+// 진행 중 주문에 한 번 보낸다(매시간 작업이라 실제로는 결제 뒤 2시간 안팎). 결제한 지 하루가 넘은 주문에는 보내지 않는다
+var KICKOFF_MIN_MINUTES = 105, KICKOFF_MAX_HOURS = 26;
+var KICKOFF_STATUSES = ['received', 'checking', 'preparing', 'in_progress'];
+function kickoffMails_() {
+  if (!settingBool_('kickoffMail')) return 0;
+  var now = now_(), sent = 0;
+  allOrders_().forEach(function (row) {
+    if (KICKOFF_STATUSES.indexOf(row.status) < 0 || !row.email || row.deletedState) return;
+    var paid = toDate_(row.paidAt);
+    if (!paid) return;
+    var minutes = (now.getTime() - paid.getTime()) / 60000;
+    if (minutes < KICKOFF_MIN_MINUTES || minutes > KICKOFF_MAX_HOURS * 60) return;
+    try {
+      var o = findOrder_(row.orderNo);
+      if (!o || KICKOFF_STATUSES.indexOf(o.status) < 0) return;
+      var data = orderData_(o);
+      if (data.kickoffAt) return;
+      data.kickoffAt = iso_(now);
+      setOrderData_(o, data);
+      saveOrder_(o);
+      mailCustomer_(o, 'kickoff');
+      addHistory_(o.orderNo, '', '', 'system', '작업 착수 안내 메일 발송');
+      sent++;
+    } catch (e) { log_('job_kickoff', row.orderNo + ' ' + e.message); }
+  });
+  if (sent) log_('kickoff', sent + '건');
+  return sent;
+}
+
 function payReminders_() {
   if (!settingBool_('payReminder')) return 0;
   var now = now_(), sent = 0;
@@ -4135,6 +4201,7 @@ function dailyBriefing_() {
 function hourlyJob() {
   invalidate_(); __settings = null;
   try { processMailQueue_(); } catch (e) { log_('job_mail', e.message); }
+  try { kickoffMails_(); } catch (e) { log_('job_kickoff', e.message); }
   var today = ymd_(now_());
   if (prop_('LAST_MAINT') === today) return;
   props_().setProperty('LAST_MAINT', today);

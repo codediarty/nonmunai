@@ -291,7 +291,7 @@ async function sendResults(card, x, files, reload) {
   if (big.length) { toast(`20MB가 넘는 파일(${big.map((f) => f.name).join(', ')})은 주문 화면에서 Drive 주문 폴더(2_결과물)에 넣고 'Drive에서 가져오기'를 눌러 주세요.`, { error: true, ms: 9000 }); return; }
   const v = await confirmBox({
     title: '결과물 보내기',
-    html: `<p><b>${esc(x.name || '고객')}</b>님${x.email ? `(${esc(x.email)})` : ''}에게 아래 파일 ${files.length}개를 첨부해 메일로 보내고 전달 완료로 바꿔요.</p><ul class="small">${files.map((f) => `<li>${esc(f.name)} <span class="muted">${fmtSize(f.size)}</span></li>`).join('')}</ul><p class="small muted">메일 본문은 자동으로 써져요: 보낸 파일 목록, 남은 무상 수정 횟수와 수정 요청 기한, 추가 수정 결제 버튼(결제하면 이 주문에 자동 반영). 파일이 18MB를 넘으면 첨부 대신 내려받기 버튼으로 가요.</p><div class="field"><label class="label" for="wkMsg">함께 보낼 말 <small>선택, 메일 맨 위에 들어가요</small></label><textarea class="textarea" id="wkMsg" name="message" rows="2"></textarea></div>`,
+    html: `<p><b>${esc(x.name || '고객')}</b>님${x.email ? `(${esc(x.email)})` : ''}에게 아래 파일 ${files.length}개를 첨부해 메일로 보내고 전달 완료로 바꿔요.</p><ul class="small">${files.map((f) => `<li>${esc(f.name)} <span class="muted">${fmtSize(f.size)}</span></li>`).join('')}</ul><p class="small muted">메일 본문은 자동으로 써져요: 보낸 파일 목록, 남은 수정 횟수(결제한 추가 수정)와 수정 요청 기한, 추가 수정 결제 버튼(결제하면 이 주문에 자동 반영). 파일이 18MB를 넘으면 첨부 대신 내려받기 버튼으로 가요.</p><div class="field"><label class="label" for="wkMsg">함께 보낼 말 <small>선택, 메일 맨 위에 들어가요</small></label><textarea class="textarea" id="wkMsg" name="message" rows="2"></textarea></div>`,
     ok: '올리고 보내기',
   });
   if (!v) return;

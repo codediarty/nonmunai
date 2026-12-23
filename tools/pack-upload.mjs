@@ -66,7 +66,13 @@ fs.writeFileSync(path.join(outDir, 'manifest.json'), JSON.stringify(manifest, nu
 // 배포 묶음 전달 페이지(아티팩트로 올려 GitHub 업로드 화면에 넘김)
 const kb = (n) => Math.round(n / 1024).toLocaleString('en-US');
 const rows = manifest.bundles.map((b) => `<li><div class="b-main"><b>${b.key === 'a' ? '소스 전체' : b.key === 'b' ? 'OG 이미지' : b.key === 'c' ? '고른 파일' : /^c\d+$/.test(b.key) ? '고른 파일 ' + b.key.slice(1) : '상품 표지 ' + b.key.slice(1)}</b><span class="mono">${b.name}</span><small>파일 ${b.files}개 · ${kb(b.bytes)}KB · SHA-256 ${b.sha256.slice(0, 16)}…</small></div><button type="button" data-name="${b.name}" data-sha="${b.sha256}">GitHub로 보내기</button></li>`).join('');
-fs.writeFileSync(path.join(outDir, 'index.html'), `<title>논문AI 배포 묶음</title>
+fs.writeFileSync(path.join(outDir, 'index.html'), `<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>논문AI 배포 묶음</title>
+<meta name="claude:search" content="논문AI 사이트 소스 묶음을 GitHub 업로드 화면으로 보내는 운영 도구 페이지입니다. 묶음 이름과 크기, 확인용 해시가 카드로 보이고 단추 하나로 업로드 화면을 엽니다.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <style>
 /* 한 칸짜리 운영 도구: 묶음 목록과 보내기 단추 */
@@ -89,6 +95,8 @@ button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
 #msg { font-weight:700; min-height:1.6em; color:var(--fg); }
 #msg.ok { color:var(--ok); } #msg.bad { color:var(--bad); }
 </style>
+</head>
+<body>
 <main>
   <h1>논문AI 배포 묶음</h1>
   <p>codediarty/nonmunai 저장소에 올릴 소스 묶음입니다. 단추를 누르면 GitHub 업로드 화면(_upload 폴더)이 열리고, 그 화면에서 zip 파일로 풀려 올라갑니다. 올린 뒤에는 GitHub Actions가 압축을 풀어 테스트, 빌드, 배포까지 이어서 합니다.</p>
@@ -109,5 +117,7 @@ button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
     });
   });
 </script>
+</body>
+</html>
 `);
 console.log('upload/index.html 작성');

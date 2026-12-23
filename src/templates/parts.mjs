@@ -46,7 +46,7 @@ const PT_NOTE = {
   'P-FIX': '원고 첨삭·교수님 피드백 반영 모두',
   'P-PPT': '발표 자료·PDF·발표 스크립트',
   'P-CUSTOM': '연구계획서·설문지·통계분석 등 1건',
-  'A-REVISION': '결과물을 받은 뒤 수정 1회 더',
+  'A-REVISION': '결과물을 받은 뒤 수정 1회',
 };
 export function priceTable(T, codes, { caption = '', compact = false } = {}) {
   const rows = codes.map((c) => {
@@ -122,7 +122,8 @@ export const TIERS = [
   { kind: '석사학위논문', pages: 80, typeId: 'master', info: ['/master-thesis/', '석사논문 작성 안내'], featured: true, desc: '연구 설계부터 결론까지', cta: '석사논문 의뢰하기' },
   { kind: '박사학위논문', pages: 130, typeId: 'doctor', info: ['/dissertation/', '박사논문 작성 안내'], desc: '장별 집필 계획까지', cta: '박사논문 의뢰하기' },
 ];
-export const TIER_INCLUDES = ['실존 참고문헌과 본문 인용(APA 7판)', '전공 분야 박사 최종 검수', '수정 1회', '한글·워드·PDF로 전달'];
+// 2026-12-23 수정 유료화: '수정 1회' 대신 실제로 들어 있는 연구 설계서와 목차를 보여 준다
+export const TIER_INCLUDES = ['연구 설계서와 목차', '실존 참고문헌과 본문 인용(APA 7판)', '전공 분야 박사 최종 검수', '한글·워드·PDF로 전달'];
 
 function tierCard(T, { kind, pages, typeId, desc, featured = false, cta, info }) {
   const q = fullQuote(typeId, pages);
@@ -180,7 +181,7 @@ ${pbWas('P-FIX')}<span class="pb-price"><b class="num" data-code="P-FIX">${numOf
 <ul class="pb-list">${rows}</ul>
 </div>
 </div>
-<p class="pb-foot">결과물을 받은 뒤 수정이 더 필요하면 추가 수정 1회 ${wasList('A-REVISION')}<b class="num" data-code="A-REVISION">${numOf('A-REVISION')}</b>원이에요. 일이 커서 금액이 더 들 때만 시작 전에 먼저 알려 드려요. 모든 가격은 부가세 포함이에요.</p>${trust ? `
+<p class="pb-foot">일이 커서 금액이 더 들 때만 시작 전에 먼저 알려 드려요. 모든 가격은 부가세 포함이에요.</p>${trust ? `
 <ul class="pb-trust">
 <li>${T.icon('timer')}요청사항만 적는 1분 신청, 회원가입 없음</li>
 <li>${T.icon('credit-card')}카드·간편결제·계좌이체</li>

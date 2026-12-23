@@ -116,12 +116,20 @@ function queuePosition_(o) {
   return null;
 }
 
+// 수정 유료화(2026-12-23 운영자 요청 '수정 1회 포함은 빼, 앞으로 모든 수정은 유료'): 수정은 추가 수정(A-REVISION)을 결제한 만큼만 요청할 수 있다.
+// revisionIncludedBefore 전에 접수한 주문은 결제할 때의 약관대로 논문 작성·PPT 제작 등에 들어 있던 수정 1회를 그대로 둔다(약관 부칙)
+function revisionIncluded_(o, q) {
+  if (!(/FULL$|PROP$|-EDIT3$/.test(q.mainCode || '') || ['S-FULL', 'P-WRITE', 'P-PPT'].indexOf(q.mainCode || '') >= 0)) return 0;
+  var cut = toDate_(String(setting_('revisionIncludedBefore') || '').trim() + 'T00:00:00+09:00');
+  var at = toDate_(o.createdAt);
+  return cut && at && at.getTime() >= cut.getTime() ? 0 : 1;
+}
+
 function revisionAllowance_(o) {
   var q = orderData_(o).quote || {};
   var allowed = 0;
   (q.lines || []).forEach(function (l) { if (l.code === 'A-REVISION') allowed += l.qty || 1; });
-  if (/FULL$|PROP$|-EDIT3$/.test(q.mainCode || '') || ['S-FULL', 'P-WRITE', 'P-PPT'].indexOf(q.mainCode || '') >= 0) allowed += 1;
-  return allowed;
+  return allowed + revisionIncluded_(o, q);
 }
 
 // 마지막 '전달 완료' 시각(ms). 전달한 적이 없으면 0
@@ -226,6 +234,12 @@ function missingSlots_(o) {
     if (r.alt) return false;
     return !(files.some(function (f) { return f.slot === r.slot; }) || links.some(function (l) { return l.slot === r.slot && l.url; }));
   }).map(function (r) { return r.slot; });
+}
+
+// 수정본 예정일(2026-12-23): 수정 요청을 받은 날부터 영업일 revisionTurnDays일 뒤(기본 3일).
+// 처음 예정일은 첫 전달에 쓴 날이라, 수정 요청에 그대로 두면 관리자 화면에 '예정일 지남'이 옛 날짜로 뜬다
+function revisionEta_(from) {
+  return etaDate(from || now_(), Math.max(1, settingNum_('revisionTurnDays', 3)), holidays_());
 }
 
 function revisionOpen_(o) {
@@ -685,14 +699,20 @@ function api_addMessage(req) {
   rateLimit_('msg:' + o.orderNo, 20, 3600);
   if (type === 'revision' && ['delivered', 'completed'].indexOf(o.status) < 0) throw appError_('forbidden', '전달 완료 후 수정 요청을 할 수 있습니다.');
   if (type === 'revision' && !revisionOpen_(o)) throw appError_('forbidden', '수정 요청 기간(전달 후 ' + settingNum_('revisionDays', 30) + '일)이 지났습니다. 메시지로 문의해 주세요.');
+  // 수정은 결제한 횟수만큼(2026-12-23): 남은 수정이 없으면 받지 않고 추가 수정 결제를 안내한다(결제하면 46_imweb이 이 주문에 자동으로 더함)
+  if (type === 'revision' && (o.revisionsUsed || 0) >= revisionAllowance_(o)) {
+    var revItem = findItem(catalog_(), 'A-REVISION');
+    throw appError_('revision_unpaid', '수정은 추가 수정' + (revItem && revItem.price ? '(1회 ' + won(revItem.price) + ')' : '') + '을 결제하신 뒤 요청하실 수 있어요. 주문 페이지의 추가 수정 결제하기를 눌러 결제하시면 이 주문에 바로 더해져요.');
+  }
   addMessage_(o.orderNo, 'customer', type, text || '보완 자료 제출 완료');
   if (type === 'revision') {
     o.revisionsUsed += 1;
     var over = o.revisionsUsed > revisionAllowance_(o);
     o.status = 'revision';
+    o.eta = revisionEta_();
     saveOrder_(o);
-    addHistory_(o.orderNo, 'revision', over ? '수정 요청이 접수되었습니다. 포함된 수정 횟수를 넘어 추가 수정 비용이 안내될 수 있습니다.' : '수정 요청이 접수되었습니다. 요청 내용을 반영해 다시 전달드립니다.', 'customer');
-    notifyOperator_(o, '수정 요청', text.slice(0, 80) + (over ? ' (포함 횟수 초과)' : ''), { text: text + (over ? '\n\n(포함된 수정 횟수를 넘은 요청입니다)' : '') });
+    addHistory_(o.orderNo, 'revision', over ? '수정 요청이 접수되었습니다. 포함된 수정 횟수를 넘어 추가 수정 비용이 안내될 수 있습니다.' : '수정 요청이 접수되었습니다. 요청 내용을 반영해 ' + korDate_(o.eta) + '까지 다시 전달드립니다.', 'customer', '수정본 예정일 ' + ymd_(o.eta) + '(요청일부터 영업일 ' + Math.max(1, settingNum_('revisionTurnDays', 3)) + '일)');
+    notifyOperator_(o, '수정 요청', text.slice(0, 80) + (over ? ' (포함 횟수 초과)' : '') + ' · 수정본 예정일 ' + korDate_(o.eta), { text: text + (over ? '\n\n(포함된 수정 횟수를 넘은 요청입니다)' : '') + '\n\n수정본 예정일: ' + korDate_(o.eta) });
   } else if (type === 'materials_done') {
     if (o.status === 'needs_materials') {
       var missing = missingMaterials_(o);

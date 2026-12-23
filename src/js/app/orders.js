@@ -286,6 +286,7 @@ ${this.uploadBox(slots[0], 'mat')}
     const revDays = Number((this.cfg.settings || {}).revisionDays) || 30;
     const revUntil = deliveredAt ? new Date(deliveredAt.getTime() + revDays * 86400000) : null;
     // 추가 수정 결제(2026-12-04): 아임웹 '추가 수정 1회' 상품으로 바로 결제하면 결제 완료 메일로 이 주문에 자동으로 더해진다
+    // 수정 유료화(2026-12-23): 남은 수정(결제한 추가 수정, 유료화 전 주문은 포함된 1회)이 없으면 수정 요청 칸 대신 결제 버튼을 보여 준다
     const revUrl = /^https?:\/\//.test(productLinks(this.cfg.settings)['A-REVISION'] || '') ? productLinks(this.cfg.settings)['A-REVISION'] : '';
     const revOpen = o.allow.revision && (!revUntil || revUntil > new Date());
     return `<div class="card card-result" id="results"><div class="card-h"><h2 class="serif">결과물</h2>${o.filesExpireAt && !o.deleted ? `<span class="small muted">${esc(o.filesExpireAt)}까지 보관</span>` : ''}</div>
@@ -293,8 +294,8 @@ ${sim ? note('학습용 시뮬레이션 결과입니다. 가상 데이터로 만
 ${res.length ? fileRows(res, { results: true }) : o.deleted ? '<p class="muted">결과물 파일은 삭제되어 더 이상 내려받을 수 없습니다.</p>' : '<p class="muted">결과물을 정리하고 있습니다.</p>'}
 ${res.length ? '<p class="hint">결과물은 연구를 돕는 참고 자료입니다. 제출 전에 내용과 출처를 직접 확인해 주세요.</p>' : ''}
 ${o.allow.revision ? `<div class="rev-box"><h3 class="sub-q">수정 요청</h3>
-<p class="small">${o.revisions.allowed ? `포함된 수정 ${o.revisions.allowed}회 중 ${left}회 남았습니다.` : '이 주문에는 무상 수정이 포함되어 있지 않습니다.'} ${left ? '' : revUrl && revItem ? `추가 수정은 1회 ${won(revItem.price)}이에요. <a href="${esc(revUrl)}" target="_blank" rel="noopener">추가 수정 결제하기</a>를 누르고 결제하시면 이 주문에 자동으로 더해져요.` : `추가 수정은 1회 단위${revItem ? `(${won(revItem.price)})` : ''}로 진행하며, 요청을 남기시면 범위를 확인해 안내드립니다.`} 저희 쪽 오류나 누락은 횟수와 관계없이 무상으로 고쳐 드립니다.${revUntil ? ` 수정 요청은 ${revUntil.getMonth() + 1}월 ${revUntil.getDate()}일까지 받습니다.` : ''}</p>
-${revOpen ? `<textarea class="textarea" id="revText" rows="4" maxlength="4000" placeholder="고칠 부분을 한 번에 모아 적어 주세요. 예: 2장 2절 선행연구 3편 추가, 표 4-2 소수점 둘째 자리로 통일"></textarea><button class="btn btn-primary" type="button" id="revSend">수정 요청 보내기</button>` : '<p class="small muted">수정 요청 기간이 지났습니다. 필요한 내용은 아래 메시지로 문의해 주세요.</p>'}</div>` : ''}</div>`;
+<p class="small">${left ? `수정 요청 ${left}회를 남기실 수 있어요. 고칠 부분을 한 번에 모아 적어 주세요.` : revUrl && revItem ? `수정은 추가 수정(1회 ${won(revItem.price)})을 결제하신 뒤 요청하실 수 있어요. <a href="${esc(revUrl)}" target="_blank" rel="noopener">추가 수정 결제하기</a>를 누르고 결제하시면 이 주문에 자동으로 더해지고, 여기에서 바로 수정 요청을 남기실 수 있어요.` : `수정은 추가 수정${revItem ? `(1회 ${won(revItem.price)})` : ''}으로 진행해요. 아래 메시지로 남겨 주시면 결제 방법을 안내해 드려요.`} 저희 쪽의 명백한 오류나 누락은 메시지로 알려 주시면 따로 결제 없이 바로잡아 드려요.${revUntil ? ` 수정 요청은 ${revUntil.getMonth() + 1}월 ${revUntil.getDate()}일까지 받습니다.` : ''}</p>
+${revOpen && !left ? (revUrl && revItem ? `<a class="btn btn-primary" href="${esc(revUrl)}" target="_blank" rel="noopener">추가 수정 결제하기(${won(revItem.price)})</a>` : '') : revOpen ? `<textarea class="textarea" id="revText" rows="4" maxlength="4000" placeholder="고칠 부분을 한 번에 모아 적어 주세요. 예: 2장 2절 선행연구 3편 추가, 표 4-2 소수점 둘째 자리로 통일"></textarea><button class="btn btn-primary" type="button" id="revSend">수정 요청 보내기</button>` : '<p class="small muted">수정 요청 기간이 지났습니다. 필요한 내용은 아래 메시지로 문의해 주세요.</p>'}</div>` : ''}</div>`;
   }
 
   messagesCard() {

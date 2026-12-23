@@ -117,21 +117,25 @@ function productUrl_(code) {
   return '';
 }
 
-// 전달 메일의 수정 안내(2026-12-04): 남은 무상 수정, 수정 요청 기한, 추가 수정 결제 버튼(결제하면 46_imweb이 이 주문에 자동으로 더함)
+// 전달 메일의 수정 안내(2026-12-04, 2026-12-23 수정 유료화): 남은 수정(결제한 추가 수정, 유료화 전 주문은 포함된 1회), 수정 요청 기한,
+// 추가 수정 결제 버튼(결제하면 46_imweb이 이 주문에 자동으로 더함)
 function revisionBlock_(o) {
   var allowed = revisionAllowance_(o);
   var left = Math.max(0, allowed - (o.revisionsUsed || 0));
   var until = new Date((toDate_(o.deliveredAt) || now_()).getTime() + settingNum_('revisionDays', 30) * 86400000);
   var it = findItem(catalog_(), 'A-REVISION');
   var url = productUrl_('A-REVISION');
-  var head = left ? '무상 수정이 <b>' + left + '회</b> 남아 있어요.' : allowed ? '포함된 무상 수정을 모두 쓰셨어요.' : '이 주문에는 무상 수정이 포함되어 있지 않아요.';
-  var how = '수정 요청은 <b>' + korDate_(until) + '</b>까지 주문 페이지의 수정 요청 칸에 고칠 부분을 한 번에 모아 적어 주세요. 저희 쪽 오류나 누락은 횟수와 관계없이 무상으로 고쳐 드려요.';
-  var more = it && it.price ? '수정이 더 필요하면 추가 수정 1회를 <b>' + won(it.price) + '</b>에 결제하실 수 있어요. 결제하시면 이 주문에 자동으로 더해지고 바로 수정 요청을 남기실 수 있어요.' : '';
+  var price = it && it.price ? won(it.price) : '';
+  var head = left
+    ? '수정 요청이 <b>' + left + '회</b> 남아 있어요. <b>' + korDate_(until) + '</b>까지 주문 페이지의 수정 요청 칸에 고칠 부분을 한 번에 모아 적어 주세요.'
+    : '결과물을 더 다듬고 싶으시면 추가 수정' + (price ? '(1회 <b>' + price + '</b>)' : '') + '으로 맡기실 수 있어요. 결제하시면 이 주문에 자동으로 더해지고, <b>' + korDate_(until) + '</b>까지 주문 페이지에서 바로 수정 요청을 남기실 수 있어요.';
+  var how = '저희 쪽의 명백한 오류나 누락은 메시지로 알려 주시면 따로 결제 없이 바로잡아 드려요.';
+  var more = left && price ? '수정이 더 필요하면 추가 수정 1회를 <b>' + price + '</b>에 결제하실 수 있어요.' : '';
   return '<div style="margin:18px 0;padding:16px 18px;border-radius:12px;background:#F4F6FE;border:1px solid #DCE3FB">' +
-    '<p style="margin:0 0 6px;font-size:13px;font-weight:800;color:#2346E8">수정 요청 안내</p>' +
+    '<p style="margin:0 0 6px;font-size:13px;font-weight:800;color:#2346E8">수정 안내</p>' +
     '<p style="margin:0;font-size:15px;line-height:1.7;color:#0F1B3D">' + head + ' ' + how + '</p>' +
     (more ? '<p style="margin:10px 0 0;font-size:14px;line-height:1.7;color:#2B3446">' + more + '</p>' : '') +
-    (more && url ? '<p style="margin:12px 0 0"><a href="' + escHtml_(url) + '" style="display:inline-block;padding:10px 16px;border-radius:10px;background:#FFFFFF;border:1px solid #2346E8;color:#2346E8;font-weight:700;font-size:14px;text-decoration:none">추가 수정 결제하기(' + won(it.price) + ')</a></p>' : '') +
+    (price && url ? '<p style="margin:12px 0 0"><a href="' + escHtml_(url) + '" style="display:inline-block;padding:10px 16px;border-radius:10px;background:#FFFFFF;border:1px solid #2346E8;color:#2346E8;font-weight:700;font-size:14px;text-decoration:none">추가 수정 결제하기(' + won(it.price) + ')</a></p>' : '') +
     '</div>';
 }
 
@@ -218,6 +222,15 @@ function mailCustomer_(o, kind, extra) {
         body = '<p>' + name + '님, 결제가 정상적으로 확인되었습니다. 작업은 순서대로 진행되고 있습니다.</p>' + (/^(delivered|completed|cancelled)$/.test(o.status) ? '' : assureBlock_(o));
         card = orderCard_(o, [['결제 금액', won(o.paidAmount)]]);
       }
+      break;
+    case 'kickoff':
+      // 작업 착수 안내(2026-12-23 운영자 요청): 결제가 확인되고 2시간쯤 뒤 한 번(50_jobs kickoffMails_)
+      subject = '[논문AI] 담당 연구진이 작업에 착수했어요 (' + o.orderNo + ')';
+      title = '담당 연구진이 작업에 착수했어요';
+      body = '<p>' + name + '님, 주문하신 작업에 담당 연구진이 배정되어 작업을 시작했어요. 요청사항과 올려 주신 자료를 바탕으로 연구 설계부터 차례대로 진행하고 있어요.</p>' +
+        (o.eta ? '<p>예상 전달일은 <b>' + korDate_(o.eta) + '</b>이에요. 그날까지 메일로 보내 드릴게요.</p>' : '') +
+        '<p style="color:#4A5468;font-size:14px">더 알려 주실 내용이나 자료가 있으면 아래 주문 확인하기를 눌러 주문 페이지에 남겨 주세요.</p>';
+      card = orderCard_(o, [['진행 단계', escHtml_(STATUS[o.status] || '')], ['예상 전달일', '<span style="color:#2346E8">' + (o.eta ? korDate_(o.eta) : '안내 예정') + '</span>']]);
       break;
     case 'assure':
       // 결제·입금이 확인되어 진행 중인 주문에 보내는 납기 안심 메일(2026-12-07 운영자 요청)
